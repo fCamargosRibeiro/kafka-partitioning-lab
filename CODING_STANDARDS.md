@@ -152,3 +152,11 @@ Proibido:
 - Stubs sem uso
 - Estado compartilhado entre testes
 - `assertNotNull` como única validação
+
+## 8. Exceções deste projeto
+
+Desvios do padrão aprovados na spec `specs/padronizacao-codigo/spec.md`, com o motivo de cada um.
+
+- **Estrutura por módulo.** O projeto tem três módulos Gradle: `event-contract`, `load-producer` e `consumer`. São dois executáveis e um contrato compartilhado entre eles. A estrutura da seção 3 (`src/main`, `src/test`, `src/test-integration`, `src/test-component`, `src/test-commons`) vale dentro de cada módulo, e uma pasta de suíte só existe quando tem teste. As suítes ficam no convention plugin do `buildSrc`.
+- **Módulo de contrato como `api/`.** Todo o `event-contract` é contrato público e fica num pacote único, `com.partitioninglab.serviceorder.api`, com todas as classes públicas. Os providers compartilhados ficam no `src/test-commons` desse módulo e chegam aos outros pelo `java-test-fixtures`.
+- **Campos nulos em `ArmStatusResponse`.** Os campos `drainSeconds`, `assignmentSettledSeconds` e `stableDrainSeconds` ficam nulos enquanto o braço não terminou. Isso faz parte do contrato JSON do `GET /experiment/status`, que o script dos cenários lê. Os métodos internos continuam sem retornar `null` e usam `Optional`.

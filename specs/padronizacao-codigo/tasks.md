@@ -95,8 +95,8 @@ Regras: R16–R19. Critério: CA7.
 
 Regras: R21, R22. Critérios: CA1, CA9, CA10.
 
-- [ ] Atualizar as seções Stack, Estrutura e Como rodar do README: arquivos `.kts`, `buildSrc`, pacotes por componente e as suítes `test` e `test-component`.
-- [ ] Criar a seção de exceções do projeto no `CODING_STANDARDS.md`: estrutura por módulo, módulo de contrato como `api/` e campos nulos de `ArmStatusResponse`.
-- [ ] Rodar `gradlew.bat check --rerun-tasks` com Docker e conferir 0 testes pulados.
-- [ ] Revisar o diff completo contra os invariantes da spec: tópicos, chaves, métricas, endpoints, propriedades e logs.
-- [ ] Conferir a seção "Pronto quando" do `AGENTS.md`.
+- [x] Atualizar as seções Stack, Estrutura e Testes do README: arquivos `.kts`, `buildSrc`, pacotes por componente, `specs/` e as suítes `test` e `testComponent`. Também foi ajustada a frase das 29 partições, que agora remete ao log do producer porque o teste deixou de imprimir o número. A seção Como rodar não precisou mudar.
+- [x] Criar a seção 8, de exceções do projeto, no `CODING_STANDARDS.md`: estrutura por módulo, módulo de contrato como `api/` e campos nulos de `ArmStatusResponse`.
+- [x] Rodar `gradlew.bat clean check --rerun-tasks` com Docker e conferir 0 testes pulados: 23 testes, 0 pulados.
+- [x] Revisar o diff completo contra os invariantes da spec: tópicos, chaves, métricas, endpoints, propriedades e logs. As strings literais de produção são idênticas às de `1a6c47c`, exceto o `""` do `destroyMethod`. Nas properties, só mudou o `default.type`, e `compose.yaml`, `observability/` e `scripts/` não foram alterados.
+- [x] Conferir a seção "Pronto quando" do `AGENTS.md`.
