@@ -1,0 +1,13 @@
+global:
+  # Intervalo curto: um drain dura dezenas de segundos
+  scrape_interval: 2s
+  evaluation_interval: 2s
+
+scrape_configs:
+  # O consumer roda fora do Docker. A 8081 é a 2ª instância do cenário de rebalance.
+  - job_name: consumer
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets:
+          - host.docker.internal:8080
+          - host.docker.internal:8081

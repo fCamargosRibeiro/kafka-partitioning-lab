@@ -1,0 +1,54 @@
+package com.partitioninglab.loadproducer;
+
+import com.partitioninglab.contract.ExperimentTopic;
+import com.partitioninglab.contract.ServiceOrderEvent;
+import com.partitioninglab.contract.Topics;
+import com.partitioninglab.domain.ServiceOrderType;
+import com.partitioninglab.domain.StatusType;
+import org.apache.kafka.common.utils.Utils;
+import org.junit.jupiter.api.Test;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
+import java.util.stream.IntStream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Calcula, sem broker, em quais partições cada chave cai. Usa a mesma conta do partitioner padrão do
+ * producer para registros com chave: murmur2 dos bytes da chave, positivo, módulo o número de partições.
+ */
+class PartitionOccupancyTest {
+
+    @Test
+    void typeStatusKeyOccupiesAtMostThirtyPartitions() {
+        Set<Integer> partitions = new TreeSet<>();
+        for (ServiceOrderType type : ServiceOrderType.values()) {
+            for (StatusType status : StatusType.values()) {
+                partitions.add(partitionOf(ExperimentTopic.BY_TYPE_STATUS, new ServiceOrderEvent(UUID.randomUUID(), type, status, Instant.now())));
+            }
+        }
+
+        System.out.printf("tipo+status ocupa %d de %d partições: %s%n", partitions.size(), Topics.PARTITIONS, partitions);
+        assertThat(partitions.size()).isLessThanOrEqualTo(ServiceOrderType.values().length * StatusType.values().length);
+    }
+
+    @Test
+    void orderIdKeyOccupiesEveryPartition() {
+        EventGenerator generator = new EventGenerator(Distribution.UNIFORM, 42);
+
+        long used = IntStream.range(0, 10_000)
+                .map(i -> partitionOf(ExperimentTopic.BALANCED, generator.next()))
+                .distinct().count();
+
+        assertThat(used).isEqualTo(Topics.PARTITIONS);
+    }
+
+    private static int partitionOf(ExperimentTopic topic, ServiceOrderEvent event) {
+        byte[] key = topic.key(event).getBytes(StandardCharsets.UTF_8);
+        return Utils.toPositive(Utils.murmur2(key)) % Topics.PARTITIONS;
+    }
+}

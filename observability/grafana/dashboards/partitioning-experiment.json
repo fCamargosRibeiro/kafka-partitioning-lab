@@ -1,0 +1,114 @@
+{
+  "uid": "partitioning-experiment",
+  "title": "Experimento: particionamento Kafka",
+  "description": "Chave de alta cardinalidade (id da ordem) vs. baixa cardinalidade (tipo+status), 100 partições, mesma concurrency.",
+  "tags": ["kafka", "experiment"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "refresh": "2s",
+  "time": { "from": "now-15m", "to": "now" },
+  "panels": [
+    {
+      "id": 1, "type": "stat", "title": "Tempo de drain (s)",
+      "description": "Do POST /experiment/start até o lag do group zerar. Vazio enquanto não terminar.",
+      "gridPos": { "x": 0, "y": 0, "w": 8, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "max by (group) (experiment_drain_seconds)", "legendFormat": "{{group}}", "instant": true } ],
+      "fieldConfig": { "defaults": { "unit": "s", "decimals": 1 }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "colorMode": "value", "graphMode": "none", "textMode": "value_and_name" }
+    },
+    {
+      "id": 2, "type": "stat", "title": "Partições sem nenhuma mensagem",
+      "gridPos": { "x": 8, "y": 0, "w": 8, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "max by (group) (experiment_partitions_empty)", "legendFormat": "{{group}}", "instant": true } ],
+      "fieldConfig": { "defaults": { "unit": "none" }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "colorMode": "value", "graphMode": "none", "textMode": "value_and_name" }
+    },
+    {
+      "id": 3, "type": "stat", "title": "Lag total agora",
+      "gridPos": { "x": 16, "y": 0, "w": 8, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "max by (group) (experiment_lag_total)", "legendFormat": "{{group}}", "instant": true } ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "colorMode": "value", "graphMode": "none", "textMode": "value_and_name" }
+    },
+    {
+      "id": 4, "type": "timeseries", "title": "Lag total por braço",
+      "gridPos": { "x": 0, "y": 5, "w": 12, "h": 9 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "max by (group) (experiment_lag_total)", "legendFormat": "{{group}}" } ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "Throughput por braço (msg/s)",
+      "gridPos": { "x": 12, "y": 5, "w": 12, "h": 9 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "sum by (group) (rate(experiment_events_processed_total[10s]))", "legendFormat": "{{group}}" } ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "Throughput por thread: balanced (msg/s)",
+      "description": "Uma série por thread do container (balanced-0, balanced-1...). Linhas juntas = carga bem dividida.",
+      "gridPos": { "x": 0, "y": 14, "w": 12, "h": 9 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "sum by (instance, name) (rate(spring_kafka_listener_seconds_count{name=~\"balanced-.*\"}[10s]))", "legendFormat": "{{name}} {{instance}}" } ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "right" }, "tooltip": { "mode": "multi" } }
+    },
+    {
+      "id": 7, "type": "timeseries", "title": "Throughput por thread: by-type-status (msg/s)",
+      "description": "Threads que só pegaram partições vazias ficam em zero; as que pegaram partições quentes terminam por último.",
+      "gridPos": { "x": 12, "y": 14, "w": 12, "h": 9 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "sum by (instance, name) (rate(spring_kafka_listener_seconds_count{name=~\"by-type-status-.*\"}[10s]))", "legendFormat": "{{name}} {{instance}}" } ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "right" }, "tooltip": { "mode": "multi" } }
+    },
+    {
+      "id": 8, "type": "bargauge", "title": "Processados por partição: balanced",
+      "gridPos": { "x": 0, "y": 23, "w": 24, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "sum by (partition) (experiment_events_processed_total{group=\"balanced\"})", "legendFormat": "{{partition}}", "instant": true } ],
+      "fieldConfig": { "defaults": { "unit": "short", "min": 0 }, "overrides": [] },
+      "options": { "orientation": "vertical", "displayMode": "basic", "showUnfilled": true, "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+    },
+    {
+      "id": 9, "type": "bargauge", "title": "Processados por partição: by-type-status",
+      "gridPos": { "x": 0, "y": 31, "w": 24, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "sum by (partition) (experiment_events_processed_total{group=\"by-type-status\"})", "legendFormat": "{{partition}}", "instant": true } ],
+      "fieldConfig": { "defaults": { "unit": "short", "min": 0 }, "overrides": [] },
+      "options": { "orientation": "vertical", "displayMode": "basic", "showUnfilled": true, "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false } }
+    },
+    {
+      "id": 10, "type": "timeseries", "title": "Lag por partição: balanced",
+      "gridPos": { "x": 0, "y": 39, "w": 12, "h": 9 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "max by (partition) (experiment_partition_lag{group=\"balanced\"})", "legendFormat": "{{partition}}" } ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "options": { "legend": { "showLegend": false, "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "single" } }
+    },
+    {
+      "id": 11, "type": "timeseries", "title": "Lag por partição: by-type-status",
+      "gridPos": { "x": 12, "y": 39, "w": 12, "h": 9 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "max by (partition) (experiment_partition_lag{group=\"by-type-status\"})", "legendFormat": "{{partition}}" } ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "options": { "legend": { "showLegend": false, "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "single" } }
+    },
+    {
+      "id": 12, "type": "timeseries", "title": "Latência máxima produção → fim do processamento",
+      "description": "Na pré-carga inclui o tempo que o evento esperou no tópico.",
+      "gridPos": { "x": 0, "y": 48, "w": 24, "h": 7 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [ { "refId": "A", "expr": "max by (group) (experiment_event_latency_seconds_max)", "legendFormat": "{{group}}" } ],
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
+    }
+  ]
+}
