@@ -1,7 +1,7 @@
 package com.partitioninglab.loadproducer;
 
-import com.partitioninglab.domain.ServiceOrderType;
-import com.partitioninglab.domain.StatusType;
+import com.partitioninglab.serviceorder.api.ServiceOrderType;
+import com.partitioninglab.serviceorder.api.StatusType;
 
 import java.util.Random;
 

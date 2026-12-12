@@ -35,8 +35,8 @@ Regras: R1–R5, R14. Critérios: CA1, CA2.
 
 Regras: R6. Critérios: CA3 e CA9 (parcial).
 
-- [ ] Mover `ServiceOrderEvent`, `ExperimentTopic`, `Topics`, `ServiceOrderType` e `StatusType` para `com.partitioninglab.serviceorder.api`.
-- [ ] Atualizar os imports nos outros módulos. Nenhum nome de tópico, chave ou valor de enum muda.
+- [x] Mover `ServiceOrderEvent`, `ExperimentTopic`, `Topics`, `ServiceOrderType` e `StatusType` para `com.partitioninglab.serviceorder.api`.
+- [x] Atualizar os imports nos outros módulos. Nenhum nome de tópico, chave ou valor de enum muda. O `spring.json.value.default.type` do consumer passou a apontar para o novo pacote. O producer não grava headers de tipo, então o JSON que trafega não muda.
 
 ## T4. ServiceOrderEventProvider no test-commons
 

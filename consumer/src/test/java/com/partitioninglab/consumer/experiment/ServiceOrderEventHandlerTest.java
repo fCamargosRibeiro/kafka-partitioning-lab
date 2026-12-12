@@ -1,10 +1,10 @@
 package com.partitioninglab.consumer.experiment;
 
 import com.partitioninglab.consumer.processor.ServiceOrderProcessor;
-import com.partitioninglab.contract.ExperimentTopic;
-import com.partitioninglab.contract.ServiceOrderEvent;
-import com.partitioninglab.domain.ServiceOrderType;
-import com.partitioninglab.domain.StatusType;
+import com.partitioninglab.serviceorder.api.ExperimentTopic;
+import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
+import com.partitioninglab.serviceorder.api.ServiceOrderType;
+import com.partitioninglab.serviceorder.api.StatusType;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.Test;

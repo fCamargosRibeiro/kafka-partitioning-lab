@@ -1,6 +1,6 @@
 package com.partitioninglab.consumer.experiment;
 
-import com.partitioninglab.contract.ExperimentTopic;
+import com.partitioninglab.serviceorder.api.ExperimentTopic;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;

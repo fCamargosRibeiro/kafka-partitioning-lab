@@ -1,4 +1,4 @@
-package com.partitioninglab.contract;
+package com.partitioninglab.serviceorder.api;
 
 /** Nomes e configuração dos tópicos, como constantes para poderem ir em anotações. */
 public final class Topics {

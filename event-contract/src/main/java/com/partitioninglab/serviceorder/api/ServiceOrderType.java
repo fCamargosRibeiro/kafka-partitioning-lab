@@ -1,4 +1,4 @@
-package com.partitioninglab.domain;
+package com.partitioninglab.serviceorder.api;
 
 public enum ServiceOrderType {
     CORRECTIVE_MAINTENANCE,

@@ -1,8 +1,8 @@
 package com.partitioninglab.consumer.experiment;
 
-import com.partitioninglab.contract.ExperimentTopic;
-import com.partitioninglab.contract.ServiceOrderEvent;
-import com.partitioninglab.contract.Topics;
+import com.partitioninglab.serviceorder.api.ExperimentTopic;
+import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
+import com.partitioninglab.serviceorder.api.Topics;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;

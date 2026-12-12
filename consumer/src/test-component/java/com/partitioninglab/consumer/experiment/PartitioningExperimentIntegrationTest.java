@@ -1,9 +1,9 @@
 package com.partitioninglab.consumer.experiment;
 
-import com.partitioninglab.contract.ExperimentTopic;
-import com.partitioninglab.contract.ServiceOrderEvent;
-import com.partitioninglab.domain.ServiceOrderType;
-import com.partitioninglab.domain.StatusType;
+import com.partitioninglab.serviceorder.api.ExperimentTopic;
+import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
+import com.partitioninglab.serviceorder.api.ServiceOrderType;
+import com.partitioninglab.serviceorder.api.StatusType;
 import com.partitioninglab.consumer.processor.OpenProcessor;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;

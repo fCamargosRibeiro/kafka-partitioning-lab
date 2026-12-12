@@ -1,4 +1,4 @@
-package com.partitioninglab.contract;
+package com.partitioninglab.serviceorder.api;
 
 import java.util.function.Function;
 

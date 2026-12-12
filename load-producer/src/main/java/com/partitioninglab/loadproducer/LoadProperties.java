@@ -1,6 +1,6 @@
 package com.partitioninglab.loadproducer;
 
-import com.partitioninglab.contract.ExperimentTopic;
+import com.partitioninglab.serviceorder.api.ExperimentTopic;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.util.List;

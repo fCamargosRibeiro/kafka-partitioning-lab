@@ -1,7 +1,7 @@
 package com.partitioninglab.loadproducer;
 
-import com.partitioninglab.contract.ExperimentTopic;
-import com.partitioninglab.contract.Topics;
+import com.partitioninglab.serviceorder.api.ExperimentTopic;
+import com.partitioninglab.serviceorder.api.Topics;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.NewTopic;

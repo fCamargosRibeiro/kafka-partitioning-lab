@@ -1,10 +1,10 @@
 package com.partitioninglab.loadproducer;
 
-import com.partitioninglab.contract.ExperimentTopic;
-import com.partitioninglab.contract.ServiceOrderEvent;
-import com.partitioninglab.contract.Topics;
-import com.partitioninglab.domain.ServiceOrderType;
-import com.partitioninglab.domain.StatusType;
+import com.partitioninglab.serviceorder.api.ExperimentTopic;
+import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
+import com.partitioninglab.serviceorder.api.Topics;
+import com.partitioninglab.serviceorder.api.ServiceOrderType;
+import com.partitioninglab.serviceorder.api.StatusType;
 import org.apache.kafka.common.utils.Utils;
 import org.junit.jupiter.api.Test;
 

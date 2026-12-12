@@ -1,7 +1,7 @@
 package com.partitioninglab.consumer.processor;
 
-import com.partitioninglab.contract.ServiceOrderEvent;
-import com.partitioninglab.domain.StatusType;
+import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
+import com.partitioninglab.serviceorder.api.StatusType;
 
 /**
  * Uma estratégia por status, como num serviço de ordens de serviço real. No experimento os processors só registram

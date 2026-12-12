@@ -1,6 +1,6 @@
 package com.partitioninglab.loadproducer;
 
-import com.partitioninglab.contract.ServiceOrderEvent;
+import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
 
 import java.time.Instant;
 import java.util.Random;

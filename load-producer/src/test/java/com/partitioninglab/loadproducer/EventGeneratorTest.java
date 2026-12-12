@@ -1,7 +1,7 @@
 package com.partitioninglab.loadproducer;
 
-import com.partitioninglab.contract.ServiceOrderEvent;
-import com.partitioninglab.domain.StatusType;
+import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
+import com.partitioninglab.serviceorder.api.StatusType;
 import org.junit.jupiter.api.Test;
 
 import java.util.stream.IntStream;

@@ -1,7 +1,4 @@
-package com.partitioninglab.contract;
-
-import com.partitioninglab.domain.ServiceOrderType;
-import com.partitioninglab.domain.StatusType;
+package com.partitioninglab.serviceorder.api;
 
 import java.time.Instant;
 import java.util.UUID;

@@ -1,7 +1,7 @@
 package com.partitioninglab.consumer.processor;
 
-import com.partitioninglab.contract.ServiceOrderEvent;
-import com.partitioninglab.domain.StatusType;
+import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
+import com.partitioninglab.serviceorder.api.StatusType;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
