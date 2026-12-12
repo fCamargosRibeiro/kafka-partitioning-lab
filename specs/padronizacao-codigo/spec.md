@@ -74,7 +74,7 @@ Deixar o código, o build e os testes do `kafka-partitioning-lab` de acordo com 
 - CA2. Não existe nenhum arquivo `build.gradle` ou `settings.gradle` em Groovy, e toolchain, repositórios e suítes aparecem uma única vez, no convention plugin. (R1, R2)
 - CA3. Cada módulo e componente tem os pacotes e as classes listados em R6–R9. Nenhuma classe fora de `api/` (ou de `*Application`) é `public`, e o código compila assim. (R6–R9)
 - CA4. Nenhuma classe do `experiment` importa algo do `serviceorder` além de `serviceorder.api`. (R8)
-- CA5. Não há `AdminClient.create` em classes de produção do `consumer`, nem `return null` no código de produção. (R10, R12)
+- CA5. O `AdminClient` só é criado na definição do bean, no `KafkaExperimentConfig`, e nenhuma classe que o usa o cria. Não há `return null` no código de produção. (R10, R12)
 - CA6. O cálculo do monitor dá os mesmos resultados antes e depois: os testes de caracterização de R20 passam nos dois momentos. (R11, R20)
 - CA7. Todos os métodos de teste seguem o padrão de nome. Não há `ArgumentCaptor`, `lenient()`, `@Autowired` em campo nem `System.out` nos testes. (R16, R17, R19)
 - CA8. `ServiceOrderEventProvider` existe em `event-contract/src/test-commons/` e é usado pelos testes do `load-producer` e do `consumer`. (R15)
@@ -105,3 +105,4 @@ Deixar o código, o build e os testes do `kafka-partitioning-lab` de acordo com 
 - 2026-12-12, durante a T2, aprovado pelo usuário (Q20): R2 e R4 trocam o `jvm-test-suite` por source sets e tasks `Test`. As suítes customizadas do `jvm-test-suite` injetam `junit-jupiter:5.12.2`, que vence o JUnit 6.0.3 do BOM do Spring Boot, e a `JvmTestSuite` do Gradle 9.2.1 não permite usar o JUnit Platform sem fixar uma versão.
 - 2026-12-12, durante a T6, aprovado pelo usuário (Q21): o `ServiceOrderComponent` passa a expor também o protocolo do consumer group (`groupProtocol()`). O `ArmStatusResponse` devolve esse valor, e as properties do consumo ficam package-private no `serviceorder`.
 - 2026-12-12, durante a T6, aprovado pelo usuário (Q22): o teste de componente vai para o pacote `serviceorder` e controla o experimento por `POST /experiment/start` e `GET /experiment/status` via `MockMvc`. Ele precisa enxergar o `OpenProcessor`, que é package-private no `serviceorder`, e o `ExperimentService` vai ficar package-private no `experiment` na T7.
+- 2026-12-12, durante a T7, aprovado pelo usuário (Q23): o CA5 deixa de exigir "nenhum `AdminClient.create` em produção". O bean precisa ser criado em algum lugar, então o critério passa a ser que ele só é criado na definição do bean e chega por construtor a quem o usa, como pede a R10.

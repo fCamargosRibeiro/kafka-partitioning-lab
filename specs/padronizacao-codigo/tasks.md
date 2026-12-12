@@ -74,11 +74,11 @@ Regras: R7. Critérios: CA3 e CA4 (parcial).
 
 Regras: R8, R10–R13. Critérios: CA3–CA6.
 
-- [ ] Criar o bean do `AdminClient` com fechamento em 2 s na própria definição, e injetá-lo pelo construtor.
-- [ ] Extrair `Arm` e o `@Scheduled` para `DrainMonitor`, sem mudar o cálculo. Os testes da T1 passam sem alterar nenhuma asserção.
-- [ ] Trocar o retorno nulo por `Optional` em `settledSeconds` e em `AssignmentTracker.lastChange`. Os campos de `ArmStatusResponse` continuam podendo ser nulos.
-- [ ] Renomear `ArmStatus` para `experiment/api/ArmStatusResponse`. O JSON fica idêntico.
-- [ ] Deixar `ExperimentController`, `ExperimentService`, `DrainMonitor`, `AssignmentTracker` e a configuração package-private. Nenhuma classe pode ter mais de 5 dependências no construtor.
+- [x] Criar o bean do `AdminClient` (`drainAdminClient`, no `KafkaExperimentConfig`), com fechamento em 2 s por um `DisposableBean` ao lado da definição, e injetá-lo pelo construtor do `DrainMonitor`.
+- [x] Extrair `Arm` e o `@Scheduled` para `DrainMonitor`, sem mudar o cálculo. Os testes da T1 passam sem alterar nenhuma asserção: muda só a montagem, que passa a injetar o `AdminClient` falso direto, sem `mockStatic`. O `ExperimentService` fica só com o start dos listeners.
+- [x] Trocar o retorno nulo por `Optional` em `settledSeconds` e em `AssignmentTracker.lastChange`. Os campos de `ArmStatusResponse` continuam podendo ser nulos.
+- [x] Renomear `ArmStatus` para `experiment/api/ArmStatusResponse`. O JSON fica idêntico, porque os nomes dos componentes do record não mudaram.
+- [x] Deixar `ExperimentController`, `ExperimentService`, `DrainMonitor`, `AssignmentTracker` e a configuração package-private. Nenhuma classe tem mais de 5 dependências no construtor: são 2 no `ExperimentService` e 4 no `DrainMonitor`.
 
 ## T8. Testes conforme o padrão
 

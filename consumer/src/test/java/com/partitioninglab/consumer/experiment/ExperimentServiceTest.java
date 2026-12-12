@@ -1,5 +1,6 @@
 package com.partitioninglab.consumer.experiment;
 
+import com.partitioninglab.consumer.experiment.api.ArmStatusResponse;
 import com.partitioninglab.consumer.serviceorder.api.ServiceOrderComponent;
 import com.partitioninglab.serviceorder.api.ExperimentTopic;
 import com.partitioninglab.serviceorder.api.Topics;
@@ -16,10 +17,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
-import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
-import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.kafka.listener.MessageListenerContainer;
 
 import java.time.Instant;
@@ -33,13 +32,12 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Caracteriza o monitor de drain pela superfície pública atual do {@link ExperimentService}: os offsets vêm de um
+ * Caracteriza o monitor de drain pelo {@link ExperimentService} com um {@link DrainMonitor} real: os offsets vêm de um
  * AdminClient falso, montado a partir de tabelas de offset de início, de fim e commitados.
  */
 @ExtendWith(MockitoExtension.class)
@@ -50,9 +48,6 @@ class ExperimentServiceTest {
 
     @Mock
     private AdminClient adminClient;
-
-    @Mock
-    private KafkaAdmin kafkaAdmin;
 
     @Mock
     private KafkaListenerEndpointRegistry listenerRegistry;
@@ -69,6 +64,7 @@ class ExperimentServiceTest {
     private final Map<String, long[]> endOffsets = new HashMap<>();
     private final Map<String, Map<TopicPartition, OffsetAndMetadata>> committedOffsets = new HashMap<>();
 
+    private DrainMonitor drainMonitor;
     private ExperimentService service;
 
     @BeforeEach
@@ -83,10 +79,8 @@ class ExperimentServiceTest {
         // Ids arbitrários: o que importa é o monitor ler os commits do group que o componente informa
         when(serviceOrder.groupId(any())).thenAnswer(invocation -> "group-" + invocation.<ExperimentTopic>getArgument(0).arm());
         when(serviceOrder.groupProtocol()).thenReturn("classic");
-        try (MockedStatic<AdminClient> adminFactory = mockStatic(AdminClient.class)) {
-            adminFactory.when(() -> AdminClient.create(anyMap())).thenReturn(adminClient);
-            service = new ExperimentService(listenerRegistry, kafkaAdmin, serviceOrder, assignmentTracker, registry);
-        }
+        drainMonitor = new DrainMonitor(adminClient, serviceOrder, assignmentTracker, registry);
+        service = new ExperimentService(listenerRegistry, drainMonitor);
     }
 
     @Test
@@ -97,10 +91,10 @@ class ExperimentServiceTest {
         commit(0, 4);
 
         // When
-        service.monitor();
+        drainMonitor.monitor();
 
         // Then
-        ArmStatus balanced = balancedStatus();
+        ArmStatusResponse balanced = balancedStatus();
         assertThat(balanced.totalLag()).isEqualTo(9);
         assertThat(balanced.totalEvents()).isEqualTo(13);
         assertThat(balanced.emptyPartitions()).isEqualTo(Topics.PARTITIONS - 2);
@@ -118,7 +112,7 @@ class ExperimentServiceTest {
         commit(0, 2);
 
         // When
-        service.monitor();
+        drainMonitor.monitor();
 
         // Then
         assertThat(balancedStatus().totalLag()).isEqualTo(5);
@@ -131,10 +125,10 @@ class ExperimentServiceTest {
         commit(0, 10);
 
         // When
-        service.monitor();
+        drainMonitor.monitor();
 
         // Then
-        ArmStatus status = balancedStatus();
+        ArmStatusResponse status = balancedStatus();
         assertThat(status.state()).isEqualTo("IDLE");
         assertThat(status.groupProtocol()).isEqualTo("classic");
         assertThat(status.startedAt()).isNull();
@@ -149,10 +143,10 @@ class ExperimentServiceTest {
         startBalanced();
 
         // When
-        service.monitor();
+        drainMonitor.monitor();
 
         // Then
-        ArmStatus status = balancedStatus();
+        ArmStatusResponse status = balancedStatus();
         assertThat(status.state()).isEqualTo("RUNNING");
         assertThat(status.drainSeconds()).isNull();
     }
@@ -163,10 +157,10 @@ class ExperimentServiceTest {
         startBalanced();
 
         // When
-        service.monitor();
+        drainMonitor.monitor();
 
         // Then
-        ArmStatus status = balancedStatus();
+        ArmStatusResponse status = balancedStatus();
         assertThat(status.state()).isEqualTo("RUNNING");
         assertThat(status.totalEvents()).isZero();
         assertThat(status.drainSeconds()).isNull();
@@ -177,14 +171,14 @@ class ExperimentServiceTest {
         // Given
         partition(0, 0, 10);
         startBalanced();
-        service.monitor();
+        drainMonitor.monitor();
         commit(0, 10);
 
         // When
-        service.monitor();
+        drainMonitor.monitor();
 
         // Then
-        ArmStatus status = balancedStatus();
+        ArmStatusResponse status = balancedStatus();
         assertThat(status.state()).isEqualTo("DRAINED");
         assertThat(status.drainSeconds()).isNotNull().isGreaterThanOrEqualTo(0.0);
         assertThat(gauge("experiment.drain.seconds")).isEqualTo(status.drainSeconds());
@@ -195,15 +189,15 @@ class ExperimentServiceTest {
         // Given
         partition(0, 0, 10);
         assignmentTracker.onPartitionsAssigned(List.of(new TopicPartition(BALANCED_TOPIC, 0)));
-        waitUntilClockPasses(assignmentTracker.lastChange(BALANCED_TOPIC));
+        waitUntilClockPasses(assignmentTracker.lastChange(BALANCED_TOPIC).orElseThrow());
         startBalanced();
         commit(0, 10);
 
         // When
-        service.monitor();
+        drainMonitor.monitor();
 
         // Then
-        ArmStatus status = balancedStatus();
+        ArmStatusResponse status = balancedStatus();
         assertThat(status.state()).isEqualTo("DRAINED");
         assertThat(status.assignmentSettledSeconds()).isNull();
         assertThat(status.stableDrainSeconds()).isNull();
@@ -218,10 +212,10 @@ class ExperimentServiceTest {
         commit(0, 10);
 
         // When
-        service.monitor();
+        drainMonitor.monitor();
 
         // Then
-        ArmStatus status = balancedStatus();
+        ArmStatusResponse status = balancedStatus();
         assertThat(status.assignmentSettledSeconds()).isNotNull().isGreaterThanOrEqualTo(0.0);
         assertThat(status.stableDrainSeconds()).isNotNull()
                 .isGreaterThanOrEqualTo(0.0)
@@ -238,7 +232,7 @@ class ExperimentServiceTest {
 
         // When
         service.start(List.of(ExperimentTopic.BALANCED));
-        service.monitor();
+        drainMonitor.monitor();
 
         // Then
         verify(container, never()).start();
@@ -284,7 +278,7 @@ class ExperimentServiceTest {
         return mock(ListConsumerGroupOffsetsResult.class, invocation -> KafkaFuture.completedFuture(offsets));
     }
 
-    private ArmStatus balancedStatus() {
+    private ArmStatusResponse balancedStatus() {
         return service.status().stream()
                 .filter(arm -> arm.group().equals("balanced"))
                 .findFirst()
