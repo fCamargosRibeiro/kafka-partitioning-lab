@@ -26,10 +26,10 @@ Observação: se o cálculo de `Arm` não puder ser testado sem mudar código de
 
 Regras: R1–R5, R14. Critérios: CA1, CA2.
 
-- [ ] Criar `buildSrc/` com `partitioninglab.java-conventions.gradle.kts`. Ele concentra a toolchain 25, o `mavenCentral`, o JUnit Platform e as suítes `jvm-test-suite` (`test-integration` e `test-component`, cada uma com a sua pasta), e faz `check` depender delas.
-- [ ] Converter `settings.gradle`, o `build.gradle` da raiz e os dos 3 módulos para `.kts`, mantendo exatamente as mesmas dependências e versões.
-- [ ] Mover os dois testes de Testcontainers para `consumer/src/test-component/java`, com as asserções intactas.
-- [ ] Conferir que não sobrou nenhum `.gradle` em Groovy e que `check` executa a suíte `test-component`.
+- [x] Criar `buildSrc/` com `partitioninglab.java-conventions.gradle.kts`. Ele concentra a toolchain 25, o `mavenCentral`, o JUnit Platform e as suítes `testIntegration` e `testComponent` (source sets e tasks `Test`, cada uma com a sua pasta, conforme a Q20), e faz `check` depender delas.
+- [x] Converter `settings.gradle`, o `build.gradle` da raiz e os dos 3 módulos para `.kts`. Os classpaths de produção ficaram idênticos ao build Groovy, e os da suíte `testComponent` ficaram idênticos ao antigo classpath de teste do consumer. Os testes unitários do consumer passam a usar só o `spring-boot-starter-test`, que já vinha por transitividade.
+- [x] Mover os dois testes de Testcontainers para `consumer/src/test-component/java`, com as asserções intactas.
+- [x] Conferir que não sobrou nenhum `.gradle` em Groovy e que `check` executa a suíte `test-component`: 22 testes, 0 pulados.
 
 ## T3. Pacote único no event-contract
 

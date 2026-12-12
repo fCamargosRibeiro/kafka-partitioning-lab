@@ -23,9 +23,9 @@ Deixar o código, o build e os testes do `kafka-partitioning-lab` de acordo com 
 ### Build
 
 - R1. Os builds passam para Kotlin DSL: `settings.gradle.kts`, `build.gradle.kts` na raiz e em cada módulo.
-- R2. Um convention plugin em `buildSrc` (`partitioninglab.java-conventions`) concentra a toolchain Java 25, os repositórios, o JUnit Platform e as suítes de teste (`jvm-test-suite`). Cada módulo declara só as próprias dependências.
+- R2. Um convention plugin em `buildSrc` (`partitioninglab.java-conventions`) concentra a toolchain Java 25, os repositórios, o JUnit Platform e as suítes de teste (source sets e tasks `Test`). Cada módulo declara só as próprias dependências.
 - R3. A task `check` depende de todas as suítes de teste existentes no módulo.
-- R4. Não há version catalog nem dependências novas, exceto os plugins do próprio Gradle (`java-test-fixtures`, `jvm-test-suite`).
+- R4. Não há version catalog nem dependências novas, exceto o plugin `java-test-fixtures` do próprio Gradle. As versões das dependências de teste, JUnit incluído, vêm só do BOM do Spring Boot.
 
 ### Estrutura e componentes
 
@@ -99,3 +99,7 @@ Deixar o código, o build e os testes do `kafka-partitioning-lab` de acordo com 
 ## Entrega
 
 - Branch `padronizacao-codigo`, com um commit por fatia do `tasks.md`, cada um com autorização explícita. Sem push e sem merge.
+
+## Histórico de mudanças
+
+- 2026-12-12, durante a T2, aprovado pelo usuário (Q20): R2 e R4 trocam o `jvm-test-suite` por source sets e tasks `Test`. As suítes customizadas do `jvm-test-suite` injetam `junit-jupiter:5.12.2`, que vence o JUnit 6.0.3 do BOM do Spring Boot, e a `JvmTestSuite` do Gradle 9.2.1 não permite usar o JUnit Platform sem fixar uma versão.

@@ -1,0 +1,29 @@
+plugins {
+    id("partitioninglab.java-conventions")
+    id("org.springframework.boot")
+    id("io.spring.dependency-management")
+}
+
+description = "Consumers dos dois braços do experimento e medição do drain"
+
+dependencies {
+    implementation(project(":event-contract"))
+    implementation("org.springframework.boot:spring-boot-starter-webmvc")
+    implementation("org.springframework.boot:spring-boot-starter-kafka")
+    implementation("org.springframework.boot:spring-boot-starter-actuator")
+    runtimeOnly("io.micrometer:micrometer-registry-prometheus")
+    compileOnly("org.projectlombok:lombok")
+    annotationProcessor("org.projectlombok:lombok")
+
+    // Unitários: sem Spring, só JUnit, Mockito e AssertJ
+    testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+
+    // Componente: fluxo ponta a ponta com Kafka no Testcontainers
+    testComponentImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+    testComponentImplementation("org.springframework.boot:spring-boot-starter-kafka-test")
+    testComponentImplementation("org.springframework.boot:spring-boot-testcontainers")
+    testComponentImplementation("org.testcontainers:testcontainers-junit-jupiter")
+    testComponentImplementation("org.testcontainers:testcontainers-kafka")
+    testComponentRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
