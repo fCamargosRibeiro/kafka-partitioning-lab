@@ -1,0 +1,3 @@
+membros no group antes da rodada: 0
+eventos=100000, partições usadas=100/100, mín=922, máx=1095, média=1000,0, fator máx/média=1,10
+eventos=100000, partições usadas=29/100, mín=0, máx=6731, média=1000,0, fator máx/média=6,73

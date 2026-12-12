@@ -89,7 +89,6 @@ Deixar o código, o build e os testes do `kafka-partitioning-lab` de acordo com 
 
 ## Fora de escopo
 
-- Recuperar `docs/`, os resultados, o CSV e a linha do tempo citados no README. Fica registrado como pendência.
 - Bugs que já existiam, achados pelo `/code-review` na T8 (Q24). Ficam como pendências conhecidas, para uma spec própria com teste de regressão:
   - `DrainMonitor.monitor()` captura `Exception` e perde a interrupção da thread, o que pode atrasar o shutdown em até 15 s;
   - `POST /experiment/start` com um `group` desconhecido responde HTTP 500 em vez de 400.
@@ -110,3 +109,4 @@ Deixar o código, o build e os testes do `kafka-partitioning-lab` de acordo com 
 - 2026-12-12, durante a T6, aprovado pelo usuário (Q21): o `ServiceOrderComponent` passa a expor também o protocolo do consumer group (`groupProtocol()`). O `ArmStatusResponse` devolve esse valor, e as properties do consumo ficam package-private no `serviceorder`.
 - 2026-12-12, durante a T6, aprovado pelo usuário (Q22): o teste de componente vai para o pacote `serviceorder` e controla o experimento por `POST /experiment/start` e `GET /experiment/status` via `MockMvc`. Ele precisa enxergar o `OpenProcessor`, que é package-private no `serviceorder`, e o `ExperimentService` vai ficar package-private no `experiment` na T7.
 - 2026-12-12, durante a T7, aprovado pelo usuário (Q23): o CA5 deixa de exigir "nenhum `AdminClient.create` em produção". O bean precisa ser criado em algum lugar, então o critério passa a ser que ele só é criado na definição do bean e chega por construtor a quem o usa, como pede a R10.
+- 2026-12-12, depois da T9, aprovado pelo usuário (Q25 e Q26). O commit `15978ff` levou por engano uma remoção de `docs/` que já estava no stage antes da sessão. A pasta foi restaurada idêntica à da `main`, e a pendência "recuperar `docs/`" deixou de existir. Na mesma rodada, o fechamento do `AdminClient` voltou para o `@PreDestroy` de quem o usa, agora o `DrainMonitor`, para o cliente não ser fechado antes do monitor no shutdown.
