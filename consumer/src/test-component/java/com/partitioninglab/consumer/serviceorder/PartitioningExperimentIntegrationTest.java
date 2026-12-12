@@ -5,12 +5,11 @@ import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
 import com.partitioninglab.serviceorder.api.ServiceOrderEventProvider;
 import com.partitioninglab.serviceorder.api.StatusType;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.test.context.TestConstructor;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.junit.jupiter.Container;
@@ -29,7 +28,9 @@ import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasSize;
-import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -51,6 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "experiment.monitor.interval=200ms"
 })
 @AutoConfigureMockMvc
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 @Testcontainers(disabledWithoutDocker = true)
 class PartitioningExperimentIntegrationTest {
 
@@ -60,17 +62,20 @@ class PartitioningExperimentIntegrationTest {
     @ServiceConnection
     static KafkaContainer kafka = new KafkaContainer("apache/kafka:4.1.0");
 
-    @Autowired
-    private KafkaTemplate<String, ServiceOrderEvent> kafkaTemplate;
-
-    @Autowired
-    private MockMvc mockMvc;
+    private final KafkaTemplate<String, ServiceOrderEvent> kafkaTemplate;
+    private final MockMvc mockMvc;
 
     @MockitoSpyBean
     private OpenProcessor openProcessor;
 
+    PartitioningExperimentIntegrationTest(KafkaTemplate<String, ServiceOrderEvent> kafkaTemplate, MockMvc mockMvc) {
+        this.kafkaTemplate = kafkaTemplate;
+        this.mockMvc = mockMvc;
+    }
+
     @Test
-    void bothArmsDrainAndTypeStatusKeyUsesFewPartitions() throws Exception {
+    void dadoMesmosEventosNosDoisBracos_quandoIniciarOExperimento_deveDrenarTudoComPoucasParticoesPorTipoStatus() throws Exception {
+        // Given
         Map<ExperimentTopic, Set<Integer>> partitions = new EnumMap<>(ExperimentTopic.class);
         for (ExperimentTopic topic : ExperimentTopic.values()) {
             partitions.put(topic, new TreeSet<>());
@@ -90,11 +95,13 @@ class PartitioningExperimentIntegrationTest {
             }
         }
 
-        assertThat(partitions.get(ExperimentTopic.BY_TYPE_STATUS)).hasSizeLessThanOrEqualTo(30);
-        assertThat(partitions.get(ExperimentTopic.BALANCED)).hasSizeGreaterThan(30);
-
+        // When
         mockMvc.perform(post("/experiment/start").param("group", "both"))
                 .andExpect(status().isOk());
+
+        // Then
+        assertThat(partitions.get(ExperimentTopic.BY_TYPE_STATUS)).hasSizeLessThanOrEqualTo(30);
+        assertThat(partitions.get(ExperimentTopic.BALANCED)).hasSizeGreaterThan(30);
 
         await().atMost(Duration.ofSeconds(60)).untilAsserted(() ->
                 mockMvc.perform(get("/experiment/status"))
@@ -104,10 +111,10 @@ class PartitioningExperimentIntegrationTest {
                         .andExpect(jsonPath("$[*].processed", everyItem(equalTo(EVENTS))))
                         .andExpect(jsonPath("$[*].totalLag", everyItem(equalTo(0)))));
 
-        ArgumentCaptor<ServiceOrderEvent> handled = ArgumentCaptor.forClass(ServiceOrderEvent.class);
-        verify(openProcessor, atLeastOnce()).handle(handled.capture());
-        assertThat(handled.getAllValues())
-                .hasSize(openEvents * ExperimentTopic.values().length)
-                .allSatisfy(event -> assertThat(event.statusType()).isEqualTo(StatusType.OPEN));
+        // Cada evento OPEN passa uma vez em cada braço, e o processor de OPEN só recebe eventos OPEN
+        int expectedOpenCalls = openEvents * ExperimentTopic.values().length;
+        assertThat(openEvents).isPositive();
+        verify(openProcessor, times(expectedOpenCalls)).handle(argThat(event -> event.statusType() == StatusType.OPEN));
+        verify(openProcessor, times(expectedOpenCalls)).handle(any());
     }
 }

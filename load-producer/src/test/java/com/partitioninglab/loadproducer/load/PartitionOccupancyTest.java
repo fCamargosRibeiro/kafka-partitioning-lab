@@ -23,26 +23,32 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PartitionOccupancyTest {
 
     @Test
-    void typeStatusKeyOccupiesAtMostThirtyPartitions() {
+    void dadoChaveTipoStatus_quandoCalcularParticoes_deveOcuparNoMaximoTrintaParticoes() {
+        // Given
         Set<Integer> partitions = new TreeSet<>();
+
+        // When
         for (ServiceOrderType type : ServiceOrderType.values()) {
             for (StatusType status : StatusType.values()) {
                 partitions.add(partitionOf(ExperimentTopic.BY_TYPE_STATUS, ServiceOrderEventProvider.withTypeAndStatus(type, status)));
             }
         }
 
-        System.out.printf("tipo+status ocupa %d de %d partições: %s%n", partitions.size(), Topics.PARTITIONS, partitions);
+        // Then
         assertThat(partitions.size()).isLessThanOrEqualTo(ServiceOrderType.values().length * StatusType.values().length);
     }
 
     @Test
-    void orderIdKeyOccupiesEveryPartition() {
+    void dadoChaveIdDaOrdem_quandoCalcularParticoes_deveOcuparTodasAsParticoes() {
+        // Given
         EventGenerator generator = new EventGenerator(Distribution.UNIFORM, 42);
 
+        // When
         long used = IntStream.range(0, 10_000)
                 .map(i -> partitionOf(ExperimentTopic.BALANCED, generator.next()))
                 .distinct().count();
 
+        // Then
         assertThat(used).isEqualTo(Topics.PARTITIONS);
     }
 

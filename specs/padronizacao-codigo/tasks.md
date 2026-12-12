@@ -84,11 +84,12 @@ Regras: R8, R10–R13. Critérios: CA3–CA6.
 
 Regras: R16–R19. Critério: CA7.
 
-- [ ] Renomear todos os métodos de teste para `dado…_quando…_deve…` e organizar o corpo em Given / When / Then.
-- [ ] Trocar o `ArgumentCaptor` por `verify(openProcessor, times(n)).handle(argThat(...OPEN))` mais `verify(openProcessor, times(n)).handle(any())`.
-- [ ] Trocar o `@Autowired` em campo por `@TestConstructor(autowireMode = ALL)` com construtor, também na subclasse KIP-848.
-- [ ] Remover o `System.out.printf` do `PartitionOccupancyTest`.
-- [ ] Confirmar com grep que não há `ArgumentCaptor`, `lenient(`, `@Autowired` em campo nem `System.out` nos testes.
+- [x] Renomear todos os métodos de teste para `dado…_quando…_deve…` e organizar o corpo em Given / When / Then.
+- [x] Trocar o `ArgumentCaptor` por `verify(openProcessor, times(n)).handle(argThat(...OPEN))` mais `verify(openProcessor, times(n)).handle(any())`. Também entra `assertThat(openEvents).isPositive()`, porque o `atLeastOnce()` antigo falharia se não houvesse nenhum evento OPEN.
+- [x] Trocar o `@Autowired` em campo por `@TestConstructor(autowireMode = ALL)` com construtor, também na subclasse KIP-848. O `@MockitoSpyBean` continua em campo, porque é override de bean e não injeção.
+- [x] Remover o `System.out.printf` do `PartitionOccupancyTest`.
+- [x] Confirmar com grep que não há `ArgumentCaptor`, `lenient(`, `@Autowired` em campo nem `System.out` nos testes.
+- [x] Separar `DrainMonitorTest` (os 8 casos do monitor, com as asserções intactas) de `ExperimentServiceTest` (start dos listeners), seguindo `<ClasseTestada>Test`. O mock de `ListConsumerGroupOffsetsResult` passa a responder só `partitionsToOffsetAndMetadata` e usa o padrão do Mockito no resto (achados do `/code-review`).
 
 ## T9. Documentação e verificação final
 

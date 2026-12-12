@@ -90,6 +90,9 @@ Deixar o código, o build e os testes do `kafka-partitioning-lab` de acordo com 
 ## Fora de escopo
 
 - Recuperar `docs/`, os resultados, o CSV e a linha do tempo citados no README. Fica registrado como pendência.
+- Bugs que já existiam, achados pelo `/code-review` na T8 (Q24). Ficam como pendências conhecidas, para uma spec própria com teste de regressão:
+  - `DrainMonitor.monitor()` captura `Exception` e perde a interrupção da thread, o que pode atrasar o shutdown em até 15 s;
+  - `POST /experiment/start` com um `group` desconhecido responde HTTP 500 em vez de 400.
 - Traduzir comentários e Javadoc. Eles continuam em português.
 - Uniformizar construtores explícitos e `@RequiredArgsConstructor`.
 - Transformar `state` (`IDLE`, `RUNNING`, `DRAINED`) em enum.
