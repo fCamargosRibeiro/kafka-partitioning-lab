@@ -15,11 +15,11 @@ Regras: R1, R2, R9, R11. Critérios: CA1, CA2.
 
 Regras: R3–R5, R9, R11, R12. Critérios: CA3–CA5.
 
-- [ ] Teste: `findByArm` retorna o braço para os valores conhecidos e vazio para um desconhecido. `fromArm` continua lançando `IllegalArgumentException` com a mensagem atual. A suíte `test` do `event-contract` é criada para isso.
-- [ ] Teste (vermelho): `POST /experiment/start?group=balance` responde 400, `application/problem+json`, com `detail` citando o valor e os aceitos, e não chama `start`. O teste fica em `consumer/src/test-integration/` (primeiro teste dessa suíte, que passa a declarar o `spring-boot-starter-webmvc-test` já usado no projeto), com `@WebMvcTest` e o `ExperimentService` mockado. Ele precisa falhar no código atual, que responde 500.
-- [ ] Correção: `findByArm` no `ExperimentTopic`, `fromArm` reaproveitando o `findByArm`, e o controller validando o `group` e respondendo 400 com `ProblemDetail`.
-- [ ] Os valores válidos continuam respondendo 200: o teste do controller cobre `both` e um braço, e o teste de componente segue cobrindo `both`.
-- [ ] README: documentar a resposta 400 do `POST /experiment/start`.
+- [x] Teste: `findByArm` retorna o braço para os valores conhecidos e vazio para um desconhecido. `fromArm` continua lançando `IllegalArgumentException` com a mensagem atual. A suíte `test` do `event-contract` é criada para isso. Vermelho na compilação (`findByArm` não existia). O módulo passou a importar o BOM do Boot só para as versões de teste.
+- [x] Teste (vermelho): `POST /experiment/start?group=balance` responde 400, `application/problem+json`, com `detail` citando o valor e os aceitos, e não chama `start`. O teste fica em `consumer/src/test-integration/` (primeiro teste dessa suíte, que passa a declarar o `spring-boot-starter-webmvc-test` já usado no projeto), com `@WebMvcTest` e o `ExperimentService` mockado. Falhou no código atual com `IllegalArgumentException: Braço desconhecido: balance` (500).
+- [x] Correção: `findByArm` no `ExperimentTopic`, `fromArm` reaproveitando o `findByArm`, e o controller validando o `group` e respondendo 400 com `ProblemDetail`.
+- [x] Os valores válidos continuam respondendo 200: o teste do controller cobre `both`, omitido e um braço, e o teste de componente segue cobrindo `both`.
+- [x] README: documentar a resposta 400 do `POST /experiment/start`.
 
 ## P3. `AdminClient` do `TopicResetter`
 

@@ -1,5 +1,7 @@
 package com.partitioninglab.serviceorder.api;
 
+import java.util.Arrays;
+import java.util.Optional;
 import java.util.function.Function;
 
 /**
@@ -38,12 +40,14 @@ public enum ExperimentTopic {
         return keyFunction.apply(event);
     }
 
+    /** Braço pelo nome curto, ou vazio se ninguém tiver esse nome. */
+    public static Optional<ExperimentTopic> findByArm(String arm) {
+        return Arrays.stream(values())
+                .filter(topic -> topic.arm.equals(arm))
+                .findFirst();
+    }
+
     public static ExperimentTopic fromArm(String arm) {
-        for (ExperimentTopic topic : values()) {
-            if (topic.arm.equals(arm)) {
-                return topic;
-            }
-        }
-        throw new IllegalArgumentException("Braço desconhecido: " + arm);
+        return findByArm(arm).orElseThrow(() -> new IllegalArgumentException("Braço desconhecido: " + arm));
     }
 }

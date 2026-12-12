@@ -60,6 +60,8 @@ curl -X POST "localhost:8080/experiment/start?group=both"
 curl -s localhost:8080/experiment/status
 ```
 
+O `group` aceita `balanced`, `by-type-status` ou `both` (padrão). Com outro valor, a resposta é `400` com corpo `application/problem+json` (RFC 9457), cujo `detail` lista os valores aceitos, e nenhum listener é ligado.
+
 Ou uma rodada inteira com o script, que grava o resultado em `docs/results/` e os logs em `docs/logs/`:
 
 ```bash
@@ -93,6 +95,7 @@ docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-se
 ```bash
 ./gradlew check           # todas as suítes de todos os módulos
 ./gradlew test            # só os unitários (src/test): sem Spring nem Docker
+./gradlew testIntegration # integração (src/test-integration): endpoints com @WebMvcTest, sem Kafka nem Docker
 ./gradlew testComponent   # componente (src/test-component): fluxo ponta a ponta com Kafka no Testcontainers, nos dois protocolos
 ```
 
