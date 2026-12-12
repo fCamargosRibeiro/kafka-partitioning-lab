@@ -1,4 +1,4 @@
-package com.partitioninglab.consumer.experiment;
+package com.partitioninglab.consumer.serviceorder;
 
 import com.partitioninglab.serviceorder.api.ExperimentTopic;
 import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
@@ -22,12 +22,12 @@ import java.util.Map;
  * O throughput por thread vem do timer {@code spring.kafka.listener{name="balanced-0"...}} do próprio Spring Kafka.
  */
 @Component
-public class ExperimentMetrics {
+class ServiceOrderMetrics {
 
     private final Map<ExperimentTopic, Counter[]> processed = new EnumMap<>(ExperimentTopic.class);
     private final Map<ExperimentTopic, Timer> latency = new EnumMap<>(ExperimentTopic.class);
 
-    public ExperimentMetrics(MeterRegistry registry) {
+    ServiceOrderMetrics(MeterRegistry registry) {
         for (ExperimentTopic topic : ExperimentTopic.values()) {
             Counter[] counters = new Counter[Topics.PARTITIONS];
             for (int partition = 0; partition < Topics.PARTITIONS; partition++) {
@@ -45,14 +45,14 @@ public class ExperimentMetrics {
         }
     }
 
-    public void recordProcessed(ExperimentTopic topic, int partition, ServiceOrderEvent event) {
+    void recordProcessed(ExperimentTopic topic, int partition, ServiceOrderEvent event) {
         processed.get(topic)[partition].increment();
         if (event.producedAt() != null) {
             latency.get(topic).record(Duration.between(event.producedAt(), Instant.now()));
         }
     }
 
-    public long processedCount(ExperimentTopic topic) {
+    long processedCount(ExperimentTopic topic) {
         long total = 0;
         for (Counter counter : processed.get(topic)) {
             total += (long) counter.count();

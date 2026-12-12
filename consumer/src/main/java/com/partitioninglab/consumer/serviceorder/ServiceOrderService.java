@@ -1,11 +1,9 @@
-package com.partitioninglab.consumer.experiment;
+package com.partitioninglab.consumer.serviceorder;
 
 import com.partitioninglab.serviceorder.api.ExperimentTopic;
 import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
-import com.partitioninglab.consumer.processor.ServiceOrderProcessor;
-import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.util.List;
@@ -15,23 +13,22 @@ import java.util.List;
  * O custo vale para todo evento, inclusive os status sem processor (PROCESSING, PAUSED, READY_RUN),
  * para nenhum braço ganhar mensagens "de graça".
  */
-@Component
-@Slf4j
-public class ServiceOrderEventHandler {
+@Service
+class ServiceOrderService {
 
     private final List<ServiceOrderProcessor> processors;
-    private final ExperimentMetrics metrics;
+    private final ServiceOrderMetrics metrics;
     private final Duration processingCost;
 
-    public ServiceOrderEventHandler(List<ServiceOrderProcessor> processors,
-                                    ExperimentMetrics metrics,
-                                    ExperimentProperties properties) {
+    ServiceOrderService(List<ServiceOrderProcessor> processors,
+                        ServiceOrderMetrics metrics,
+                        ServiceOrderProperties properties) {
         this.processors = processors;
         this.metrics = metrics;
         this.processingCost = properties.processingCost();
     }
 
-    public void handle(ExperimentTopic topic, ConsumerRecord<String, ServiceOrderEvent> record) {
+    void handle(ExperimentTopic topic, ConsumerRecord<String, ServiceOrderEvent> record) {
         ServiceOrderEvent event = record.value();
         simulateWork();
         processors.stream()

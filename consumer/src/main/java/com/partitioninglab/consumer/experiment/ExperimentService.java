@@ -1,5 +1,6 @@
 package com.partitioninglab.consumer.experiment;
 
+import com.partitioninglab.consumer.serviceorder.api.ServiceOrderComponent;
 import com.partitioninglab.serviceorder.api.ExperimentTopic;
 import com.partitioninglab.serviceorder.api.Topics;
 import io.micrometer.core.instrument.Gauge;
@@ -42,22 +43,21 @@ public class ExperimentService {
 
     private final KafkaListenerEndpointRegistry listenerRegistry;
     private final AdminClient adminClient;
-    private final ExperimentMetrics metrics;
+    private final ServiceOrderComponent serviceOrder;
     private final AssignmentTracker assignmentTracker;
     private final String groupProtocol;
     private final Map<ExperimentTopic, Arm> arms = new EnumMap<>(ExperimentTopic.class);
 
     public ExperimentService(KafkaListenerEndpointRegistry listenerRegistry,
                              KafkaAdmin kafkaAdmin,
-                             ExperimentMetrics metrics,
+                             ServiceOrderComponent serviceOrder,
                              AssignmentTracker assignmentTracker,
-                             ExperimentProperties properties,
                              MeterRegistry meterRegistry) {
         this.listenerRegistry = listenerRegistry;
         this.adminClient = AdminClient.create(kafkaAdmin.getConfigurationProperties());
-        this.metrics = metrics;
+        this.serviceOrder = serviceOrder;
         this.assignmentTracker = assignmentTracker;
-        this.groupProtocol = properties.groupProtocol();
+        this.groupProtocol = serviceOrder.groupProtocol();
         for (ExperimentTopic topic : ExperimentTopic.values()) {
             arms.put(topic, new Arm(topic, meterRegistry));
         }
@@ -114,7 +114,7 @@ public class ExperimentService {
 
         Arm(ExperimentTopic topic, MeterRegistry registry) {
             this.topic = topic;
-            this.groupId = ServiceOrderEventListener.groupId(topic);
+            this.groupId = serviceOrder.groupId(topic);
             for (int partition = 0; partition < Topics.PARTITIONS; partition++) {
                 TopicPartition tp = new TopicPartition(topic.topicName(), partition);
                 latest.put(tp, OffsetSpec.latest());
@@ -191,7 +191,7 @@ public class ExperimentService {
             Double settled = settledSeconds();
             Double stable = drainSeconds == null || settled == null ? null : Math.max(0, Math.round((drainSeconds - settled) * 1000) / 1000.0);
             return new ArmStatus(topic.arm(), topic.topicName(), groupProtocol, state, startedAt, drainSeconds, settled, stable,
-                    totalLag, totalEvents, emptyPartitions, maxLag, metrics.processedCount(topic));
+                    totalLag, totalEvents, emptyPartitions, maxLag, serviceOrder.processedCount(topic));
         }
     }
 }

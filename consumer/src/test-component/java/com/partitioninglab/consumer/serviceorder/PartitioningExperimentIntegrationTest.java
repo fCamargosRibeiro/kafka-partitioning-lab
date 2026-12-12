@@ -1,24 +1,24 @@
-package com.partitioninglab.consumer.experiment;
+package com.partitioninglab.consumer.serviceorder;
 
 import com.partitioninglab.serviceorder.api.ExperimentTopic;
 import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
 import com.partitioninglab.serviceorder.api.ServiceOrderEventProvider;
 import com.partitioninglab.serviceorder.api.StatusType;
-import com.partitioninglab.consumer.processor.OpenProcessor;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.web.servlet.MockMvc;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
 
 import java.time.Duration;
 import java.util.EnumMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
@@ -26,12 +26,20 @@ import java.util.TreeSet;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * Corretude do fluxo (não é o benchmark): os eventos chegam aos dois tópicos, a chave tipo+status
  * ocupa no máximo 30 partições, os dois braços drenam e o evento OPEN chega ao processor de OPEN.
+ * O experimento é ligado e acompanhado pelos endpoints públicos, como no script dos cenários.
  * Precisa de Docker; sem Docker o teste é pulado.
  */
 @SpringBootTest(properties = {
@@ -42,6 +50,7 @@ import static org.mockito.Mockito.verify;
         "experiment.consumer.processing-cost=0ms",
         "experiment.monitor.interval=200ms"
 })
+@AutoConfigureMockMvc
 @Testcontainers(disabledWithoutDocker = true)
 class PartitioningExperimentIntegrationTest {
 
@@ -55,7 +64,7 @@ class PartitioningExperimentIntegrationTest {
     private KafkaTemplate<String, ServiceOrderEvent> kafkaTemplate;
 
     @Autowired
-    private ExperimentService experiment;
+    private MockMvc mockMvc;
 
     @MockitoSpyBean
     private OpenProcessor openProcessor;
@@ -84,14 +93,16 @@ class PartitioningExperimentIntegrationTest {
         assertThat(partitions.get(ExperimentTopic.BY_TYPE_STATUS)).hasSizeLessThanOrEqualTo(30);
         assertThat(partitions.get(ExperimentTopic.BALANCED)).hasSizeGreaterThan(30);
 
-        experiment.start(List.of(ExperimentTopic.values()));
+        mockMvc.perform(post("/experiment/start").param("group", "both"))
+                .andExpect(status().isOk());
 
         await().atMost(Duration.ofSeconds(60)).untilAsserted(() ->
-                assertThat(experiment.status()).allSatisfy(arm -> {
-                    assertThat(arm.state()).isEqualTo("DRAINED");
-                    assertThat(arm.processed()).isEqualTo(EVENTS);
-                    assertThat(arm.totalLag()).isZero();
-                }));
+                mockMvc.perform(get("/experiment/status"))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$", hasSize(ExperimentTopic.values().length)))
+                        .andExpect(jsonPath("$[*].state", everyItem(equalTo("DRAINED"))))
+                        .andExpect(jsonPath("$[*].processed", everyItem(equalTo(EVENTS))))
+                        .andExpect(jsonPath("$[*].totalLag", everyItem(equalTo(0)))));
 
         ArgumentCaptor<ServiceOrderEvent> handled = ArgumentCaptor.forClass(ServiceOrderEvent.class);
         verify(openProcessor, atLeastOnce()).handle(handled.capture());

@@ -1,4 +1,4 @@
-package com.partitioninglab.consumer.processor;
+package com.partitioninglab.consumer.serviceorder;
 
 import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
 import com.partitioninglab.serviceorder.api.StatusType;
@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @Slf4j
-public class OpenProcessor implements ServiceOrderProcessor {
+class OpenProcessor implements ServiceOrderProcessor {
 
     @Override
     public boolean supports(StatusType status) {

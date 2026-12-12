@@ -1,13 +1,13 @@
-package com.partitioninglab.consumer.processor;
+package com.partitioninglab.consumer.serviceorder;
 
 import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
 import com.partitioninglab.serviceorder.api.StatusType;
 
 /**
  * Uma estratégia por status, como num serviço de ordens de serviço real. No experimento os processors só registram
- * o que fariam: o custo de processamento é simulado pelo handler, igual para todos os status.
+ * o que fariam: o custo de processamento é simulado pelo {@link ServiceOrderService}, igual para todos os status.
  */
-public interface ServiceOrderProcessor {
+interface ServiceOrderProcessor {
 
     boolean supports(StatusType status);
 

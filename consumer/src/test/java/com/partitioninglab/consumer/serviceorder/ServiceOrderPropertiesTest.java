@@ -1,4 +1,4 @@
-package com.partitioninglab.consumer.experiment;
+package com.partitioninglab.consumer.serviceorder;
 
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.CooperativeStickyAssignor;
@@ -10,12 +10,12 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-class ExperimentPropertiesTest {
+class ServiceOrderPropertiesTest {
 
     @Test
     void dadoProtocoloClassic_quandoGerarConfigs_deveUsarCooperativeStickyAssignor() {
         // Given
-        ExperimentProperties properties = new ExperimentProperties(10, Duration.ZERO, "classic");
+        ServiceOrderProperties properties = new ServiceOrderProperties(10, Duration.ZERO, "classic");
 
         // When
         Map<String, Object> configs = properties.groupProtocolConfigs();
@@ -29,7 +29,7 @@ class ExperimentPropertiesTest {
     @Test
     void dadoProtocoloConsumer_quandoGerarConfigs_deveDefinirSoOProtocoloSemAssignor() {
         // Given
-        ExperimentProperties properties = new ExperimentProperties(10, Duration.ZERO, "consumer");
+        ServiceOrderProperties properties = new ServiceOrderProperties(10, Duration.ZERO, "consumer");
 
         // When
         Map<String, Object> configs = properties.groupProtocolConfigs();
@@ -41,7 +41,7 @@ class ExperimentPropertiesTest {
     @Test
     void dadoProtocoloDesconhecido_quandoGerarConfigs_deveLancarIllegalArgumentException() {
         // Given
-        ExperimentProperties properties = new ExperimentProperties(10, Duration.ZERO, "eager");
+        ServiceOrderProperties properties = new ServiceOrderProperties(10, Duration.ZERO, "eager");
 
         // When / Then
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class, properties::groupProtocolConfigs);

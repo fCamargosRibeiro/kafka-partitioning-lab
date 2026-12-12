@@ -1,4 +1,4 @@
-package com.partitioninglab.consumer.experiment;
+package com.partitioninglab.consumer.serviceorder;
 
 import org.springframework.test.context.TestPropertySource;
 

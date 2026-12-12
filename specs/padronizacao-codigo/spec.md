@@ -36,7 +36,7 @@ Deixar o código, o build e os testes do `kafka-partitioning-lab` de acordo com 
   - `ServiceOrderService`, que hoje é `ServiceOrderEventHandler`, com o custo simulado e o despacho por status;
   - os processors `OpenProcessor`, `ClosedProcessor`, `WaitingApprovalProcessor` e a interface `ServiceOrderProcessor`;
   - as métricas de processamento e a configuração do protocolo do consumer group;
-  - `api/ServiceOrderComponent`, que expõe a contagem de eventos processados por braço e o `groupId` do braço, implementada por `ServiceOrderComponentImpl`;
+  - `api/ServiceOrderComponent`, que expõe a contagem de eventos processados por braço, o `groupId` do braço e o protocolo do consumer group, implementada por `ServiceOrderComponentImpl`;
   - tudo fora de `api/` é package-private.
 - R8. `consumer`, componente `experiment` (ligar os braços e medir o drain):
   - `ExperimentController`, `ExperimentService`, `DrainMonitor` e `AssignmentTracker`, junto com a configuração dos tópicos e do rebalance listener;
@@ -55,7 +55,7 @@ Deixar o código, o build e os testes do `kafka-partitioning-lab` de acordo com 
 
 ### Testes
 
-- R14. Os testes de Testcontainers (`PartitioningExperimentIntegrationTest` e a variante KIP-848) vão para `consumer/src/test-component/` e mantêm exatamente as mesmas asserções.
+- R14. Os testes de Testcontainers (`PartitioningExperimentIntegrationTest` e a variante KIP-848) vão para `consumer/src/test-component/`, no pacote `serviceorder`, e controlam o experimento pelos endpoints públicos (`MockMvc`). As asserções continuam as mesmas.
 - R15. `ServiceOrderEventProvider` fica em `event-contract/src/test-commons/` e é publicado pelo `java-test-fixtures`. Os testes que montam `ServiceOrderEvent` passam a usá-lo.
 - R16. Os métodos de teste seguem `dado[Contexto]_quando[Metodo]_deve[Resultado]`, e o corpo é dividido em Given / When / Then.
 - R17. Os testes não usam `ArgumentCaptor`, `lenient()`, stubs sem uso, estado compartilhado nem `@Autowired` em campo. A injeção é por construtor, com `@TestConstructor(autowireMode = ALL)`.
@@ -103,3 +103,5 @@ Deixar o código, o build e os testes do `kafka-partitioning-lab` de acordo com 
 ## Histórico de mudanças
 
 - 2026-12-12, durante a T2, aprovado pelo usuário (Q20): R2 e R4 trocam o `jvm-test-suite` por source sets e tasks `Test`. As suítes customizadas do `jvm-test-suite` injetam `junit-jupiter:5.12.2`, que vence o JUnit 6.0.3 do BOM do Spring Boot, e a `JvmTestSuite` do Gradle 9.2.1 não permite usar o JUnit Platform sem fixar uma versão.
+- 2026-12-12, durante a T6, aprovado pelo usuário (Q21): o `ServiceOrderComponent` passa a expor também o protocolo do consumer group (`groupProtocol()`). O `ArmStatusResponse` devolve esse valor, e as properties do consumo ficam package-private no `serviceorder`.
+- 2026-12-12, durante a T6, aprovado pelo usuário (Q22): o teste de componente vai para o pacote `serviceorder` e controla o experimento por `POST /experiment/start` e `GET /experiment/status` via `MockMvc`. Ele precisa enxergar o `OpenProcessor`, que é package-private no `serviceorder`, e o `ExperimentService` vai ficar package-private no `experiment` na T7.

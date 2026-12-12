@@ -1,5 +1,6 @@
 package com.partitioninglab.consumer.experiment;
 
+import com.partitioninglab.consumer.serviceorder.api.ServiceOrderComponent;
 import com.partitioninglab.serviceorder.api.ExperimentTopic;
 import com.partitioninglab.serviceorder.api.Topics;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -21,7 +22,6 @@ import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.kafka.listener.MessageListenerContainer;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -45,7 +46,7 @@ import static org.mockito.Mockito.when;
 class ExperimentServiceTest {
 
     private static final String BALANCED_TOPIC = ExperimentTopic.BALANCED.topicName();
-    private static final String BALANCED_GROUP = "partitioning-lab.balanced";
+    private static final String BALANCED_GROUP = "group-balanced";
 
     @Mock
     private AdminClient adminClient;
@@ -58,6 +59,9 @@ class ExperimentServiceTest {
 
     @Mock
     private MessageListenerContainer container;
+
+    @Mock
+    private ServiceOrderComponent serviceOrder;
 
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private final AssignmentTracker assignmentTracker = new AssignmentTracker();
@@ -76,10 +80,12 @@ class ExperimentServiceTest {
         when(adminClient.listOffsets(anyMap())).thenAnswer(invocation -> listOffsets(invocation.getArgument(0)));
         when(adminClient.listConsumerGroupOffsets(anyString()))
                 .thenAnswer(invocation -> committed(invocation.getArgument(0)));
+        // Ids arbitrários: o que importa é o monitor ler os commits do group que o componente informa
+        when(serviceOrder.groupId(any())).thenAnswer(invocation -> "group-" + invocation.<ExperimentTopic>getArgument(0).arm());
+        when(serviceOrder.groupProtocol()).thenReturn("classic");
         try (MockedStatic<AdminClient> adminFactory = mockStatic(AdminClient.class)) {
             adminFactory.when(() -> AdminClient.create(anyMap())).thenReturn(adminClient);
-            service = new ExperimentService(listenerRegistry, kafkaAdmin, new ExperimentMetrics(registry),
-                    assignmentTracker, new ExperimentProperties(1, Duration.ZERO, "classic"), registry);
+            service = new ExperimentService(listenerRegistry, kafkaAdmin, serviceOrder, assignmentTracker, registry);
         }
     }
 
@@ -130,6 +136,7 @@ class ExperimentServiceTest {
         // Then
         ArmStatus status = balancedStatus();
         assertThat(status.state()).isEqualTo("IDLE");
+        assertThat(status.groupProtocol()).isEqualTo("classic");
         assertThat(status.startedAt()).isNull();
         assertThat(status.drainSeconds()).isNull();
         assertThat(gauge("experiment.drain.seconds")).isNaN();

@@ -1,4 +1,4 @@
-package com.partitioninglab.consumer.processor;
+package com.partitioninglab.consumer.serviceorder;
 
 import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
 import com.partitioninglab.serviceorder.api.StatusType;
@@ -7,15 +7,15 @@ import org.springframework.stereotype.Component;
 
 @Component
 @Slf4j
-public class ClosedProcessor implements ServiceOrderProcessor {
+class WaitingApprovalProcessor implements ServiceOrderProcessor {
 
     @Override
     public boolean supports(StatusType status) {
-        return status == StatusType.CLOSED;
+        return status == StatusType.WAITING_APPROVAL;
     }
 
     @Override
     public void handle(ServiceOrderEvent event) {
-        log.debug("Evento {}: registraria a data de fechamento", event.id());
+        log.debug("Evento {}: agendaria o fechamento para daqui a 3 dias", event.id());
     }
 }

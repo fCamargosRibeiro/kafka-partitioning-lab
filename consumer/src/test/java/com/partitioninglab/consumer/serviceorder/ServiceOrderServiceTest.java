@@ -1,6 +1,5 @@
-package com.partitioninglab.consumer.experiment;
+package com.partitioninglab.consumer.serviceorder;
 
-import com.partitioninglab.consumer.processor.ServiceOrderProcessor;
 import com.partitioninglab.serviceorder.api.ExperimentTopic;
 import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
 import com.partitioninglab.serviceorder.api.ServiceOrderEventProvider;
@@ -22,7 +21,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class ServiceOrderEventHandlerTest {
+class ServiceOrderServiceTest {
 
     private static final int PARTITION = 7;
 
@@ -33,14 +32,14 @@ class ServiceOrderEventHandlerTest {
     private ServiceOrderProcessor openProcessor;
 
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
-    private final ExperimentMetrics metrics = new ExperimentMetrics(registry);
+    private final ServiceOrderMetrics metrics = new ServiceOrderMetrics(registry);
 
     @Test
     void dadoEventoOpen_quandoProcessar_deveDespacharSoParaOProcessorDeOpen() {
         // Given
         stubSupports(closedProcessor, StatusType.CLOSED);
         stubSupports(openProcessor, StatusType.OPEN);
-        ServiceOrderEventHandler handler = handlerWithCost(Duration.ZERO);
+        ServiceOrderService handler = handlerWithCost(Duration.ZERO);
         ServiceOrderEvent event = event(StatusType.OPEN);
 
         // When
@@ -56,7 +55,7 @@ class ServiceOrderEventHandlerTest {
         // Given
         stubSupports(closedProcessor, StatusType.CLOSED);
         stubSupports(openProcessor, StatusType.OPEN);
-        ServiceOrderEventHandler handler = handlerWithCost(Duration.ZERO);
+        ServiceOrderService handler = handlerWithCost(Duration.ZERO);
 
         // When
         handler.handle(ExperimentTopic.BY_TYPE_STATUS, record(event(StatusType.PAUSED)));
@@ -73,7 +72,7 @@ class ServiceOrderEventHandlerTest {
         // Given
         stubSupports(closedProcessor, StatusType.CLOSED);
         stubSupports(openProcessor, StatusType.OPEN);
-        ServiceOrderEventHandler handler = handlerWithCost(Duration.ZERO);
+        ServiceOrderService handler = handlerWithCost(Duration.ZERO);
 
         // When
         handler.handle(ExperimentTopic.BALANCED, record(event(StatusType.OPEN)));
@@ -93,7 +92,7 @@ class ServiceOrderEventHandlerTest {
         stubSupports(closedProcessor, StatusType.CLOSED);
         stubSupports(openProcessor, StatusType.OPEN);
         Duration cost = Duration.ofMillis(50);
-        ServiceOrderEventHandler handler = handlerWithCost(cost);
+        ServiceOrderService handler = handlerWithCost(cost);
 
         // When
         long start = System.nanoTime();
@@ -104,10 +103,10 @@ class ServiceOrderEventHandlerTest {
         assertThat(elapsed).isGreaterThanOrEqualTo(cost);
     }
 
-    private ServiceOrderEventHandler handlerWithCost(Duration cost) {
+    private ServiceOrderService handlerWithCost(Duration cost) {
         // closed antes de open: os dois são consultados para um evento OPEN, e nenhum stub fica sem uso
-        return new ServiceOrderEventHandler(List.of(closedProcessor, openProcessor), metrics,
-                new ExperimentProperties(1, cost, "classic"));
+        return new ServiceOrderService(List.of(closedProcessor, openProcessor), metrics,
+                new ServiceOrderProperties(1, cost, "classic"));
     }
 
     private static void stubSupports(ServiceOrderProcessor processor, StatusType supported) {

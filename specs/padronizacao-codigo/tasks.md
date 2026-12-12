@@ -59,15 +59,16 @@ Regras: R9. Critério: CA3.
 
 Regras: R7. Critérios: CA3 e CA4 (parcial).
 
-- [ ] Criar `com.partitioninglab.consumer.serviceorder` com:
+- [x] Criar `com.partitioninglab.consumer.serviceorder` com:
   - `ServiceOrderConsumer`, renomeado de `ServiceOrderEventListener`;
   - `ServiceOrderService`, renomeado de `ServiceOrderEventHandler`;
   - os processors e a interface `ServiceOrderProcessor`;
-  - as métricas de processamento, que hoje estão em `ExperimentMetrics`;
-  - a configuração do protocolo do consumer group.
-- [ ] Criar `serviceorder/api/ServiceOrderComponent` com a contagem de processados por braço e o `groupId` do braço, implementado por `ServiceOrderComponentImpl`.
-- [ ] Deixar tudo fora de `api/` package-private. O `experiment` passa a usar só `ServiceOrderComponent`.
-- [ ] Os ids dos listeners, os groups e os nomes e tags das métricas ficam iguais.
+  - as métricas de processamento, que estavam em `ExperimentMetrics` e agora ficam em `ServiceOrderMetrics`;
+  - a configuração do protocolo do consumer group (`ServiceOrderProperties`, que era `ExperimentProperties`, e `ServiceOrderKafkaConfig`).
+- [x] Criar `serviceorder/api/ServiceOrderComponent` com a contagem de processados por braço, o `groupId` do braço e o `groupProtocol()` (Q21), implementado por `ServiceOrderComponentImpl`.
+- [x] Deixar tudo fora de `api/` package-private. O `experiment` passa a usar só `ServiceOrderComponent`, e o `ExperimentService` cai para 5 dependências.
+- [x] Os ids dos listeners, os groups e os nomes e tags das métricas ficam iguais.
+- [x] Mover o teste de componente para o pacote `serviceorder` e fazê-lo controlar o experimento pelos endpoints via `MockMvc` (Q22). Os testes unitários do consumo vão junto: `ServiceOrderPropertiesTest` e `ServiceOrderServiceTest`.
 
 ## T7. Componente experiment: DrainMonitor, bean do AdminClient e Optional
 
