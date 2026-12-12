@@ -76,14 +76,18 @@ class DrainMonitor {
 
     @Scheduled(fixedDelayString = "${experiment.monitor.interval:500ms}")
     void monitor() {
-        arms.values().forEach(arm -> {
+        for (Arm arm : arms.values()) {
             try {
                 arm.refresh();
+            } catch (InterruptedException e) {
+                // Shutdown em andamento: devolve o sinal à thread e encerra a rodada sem esperar pelos outros braços
+                Thread.currentThread().interrupt();
+                return;
             } catch (Exception e) {
                 // Tópico ainda não existe, broker fora do ar etc.: tenta de novo na próxima rodada
                 log.debug("Não foi possível ler os offsets de {}: {}", arm.topic.arm(), e.getMessage());
             }
-        });
+        }
     }
 
     private final class Arm {

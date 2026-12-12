@@ -6,10 +6,10 @@ Spec: [spec.md](spec.md). Cada task começa pelo teste que falha, recebe a menor
 
 Regras: R1, R2, R9, R11. Critérios: CA1, CA2.
 
-- [ ] Teste (vermelho): no `DrainMonitorTest`, a leitura de offsets do primeiro braço lança `InterruptedException`. O teste verifica que `monitor()` termina com o sinal de interrupção ligado e sem consultar os offsets do segundo braço. Ele precisa falhar no código atual.
-- [ ] Teste: um erro comum (por exemplo `ExecutionException`) no primeiro braço não impede a leitura do segundo. Ele passa no código atual e protege o comportamento que não muda.
-- [ ] Correção: tratar o `InterruptedException` à parte no `monitor()`, restaurando o sinal e encerrando a rodada.
-- [ ] O teste do bug passa a passar, e os 8 testes do monitor continuam passando.
+- [x] Teste (vermelho): no `DrainMonitorTest`, a leitura de offsets do primeiro braço é interrompida: o fake interrompe a thread e devolve um future que nunca completa. O teste verifica que `monitor()` termina com o sinal ligado e sem consultar o segundo braço. Falhou no código atual ("Expecting value to be true but was false").
+- [x] Teste: um erro comum (`TimeoutException` do Kafka, que chega como `ExecutionException`) no primeiro braço não impede a leitura do segundo. Passa no código atual.
+- [x] Correção: tratar o `InterruptedException` à parte no `monitor()`, restaurando o sinal e encerrando a rodada. Os stubs do `AdminClient` no teste viraram um fake, para o caso interrompido não deixar stub sem uso.
+- [x] O teste do bug passa a passar, e os 8 testes do monitor continuam passando. Com o `check`, são 25 testes e 0 pulados.
 
 ## P2. `group` inválido em `POST /experiment/start`
 
