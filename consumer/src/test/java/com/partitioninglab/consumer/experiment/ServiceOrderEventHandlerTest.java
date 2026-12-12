@@ -3,7 +3,7 @@ package com.partitioninglab.consumer.experiment;
 import com.partitioninglab.consumer.processor.ServiceOrderProcessor;
 import com.partitioninglab.serviceorder.api.ExperimentTopic;
 import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
-import com.partitioninglab.serviceorder.api.ServiceOrderType;
+import com.partitioninglab.serviceorder.api.ServiceOrderEventProvider;
 import com.partitioninglab.serviceorder.api.StatusType;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -13,9 +13,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -117,7 +115,7 @@ class ServiceOrderEventHandlerTest {
     }
 
     private static ServiceOrderEvent event(StatusType status) {
-        return new ServiceOrderEvent(UUID.randomUUID(), ServiceOrderType.SERVICE_REQUEST, status, Instant.now());
+        return ServiceOrderEventProvider.withStatus(status);
     }
 
     private static ConsumerRecord<String, ServiceOrderEvent> record(ServiceOrderEvent event) {

@@ -2,6 +2,7 @@ package com.partitioninglab.loadproducer;
 
 import com.partitioninglab.serviceorder.api.ExperimentTopic;
 import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
+import com.partitioninglab.serviceorder.api.ServiceOrderEventProvider;
 import com.partitioninglab.serviceorder.api.Topics;
 import com.partitioninglab.serviceorder.api.ServiceOrderType;
 import com.partitioninglab.serviceorder.api.StatusType;
@@ -9,10 +10,8 @@ import org.apache.kafka.common.utils.Utils;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.UUID;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,7 +27,7 @@ class PartitionOccupancyTest {
         Set<Integer> partitions = new TreeSet<>();
         for (ServiceOrderType type : ServiceOrderType.values()) {
             for (StatusType status : StatusType.values()) {
-                partitions.add(partitionOf(ExperimentTopic.BY_TYPE_STATUS, new ServiceOrderEvent(UUID.randomUUID(), type, status, Instant.now())));
+                partitions.add(partitionOf(ExperimentTopic.BY_TYPE_STATUS, ServiceOrderEventProvider.withTypeAndStatus(type, status)));
             }
         }
 

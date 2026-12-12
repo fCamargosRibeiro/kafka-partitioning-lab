@@ -2,7 +2,7 @@ package com.partitioninglab.consumer.experiment;
 
 import com.partitioninglab.serviceorder.api.ExperimentTopic;
 import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
-import com.partitioninglab.serviceorder.api.ServiceOrderType;
+import com.partitioninglab.serviceorder.api.ServiceOrderEventProvider;
 import com.partitioninglab.serviceorder.api.StatusType;
 import com.partitioninglab.consumer.processor.OpenProcessor;
 import org.junit.jupiter.api.Test;
@@ -17,14 +17,12 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
 
 import java.time.Duration;
-import java.time.Instant;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -72,10 +70,7 @@ class PartitioningExperimentIntegrationTest {
         int openEvents = 0;
 
         for (int i = 0; i < EVENTS; i++) {
-            ServiceOrderEvent event = new ServiceOrderEvent(UUID.randomUUID(),
-                    ServiceOrderType.values()[random.nextInt(ServiceOrderType.values().length)],
-                    StatusType.values()[random.nextInt(StatusType.values().length)],
-                    Instant.now());
+            ServiceOrderEvent event = ServiceOrderEventProvider.randomTypeAndStatus(random);
             if (event.statusType() == StatusType.OPEN) {
                 openEvents++;
             }

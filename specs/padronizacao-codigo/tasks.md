@@ -42,10 +42,10 @@ Regras: R6. Critérios: CA3 e CA9 (parcial).
 
 Regras: R15. Critério: CA8.
 
-- [ ] Aplicar `java-test-fixtures` no `event-contract`, apontando para `src/test-commons/java`.
-- [ ] Criar o `ServiceOrderEventProvider` com fábricas para os cenários que os testes já usam: aleatório com semente, por tipo e status, e com `producedAt`.
-- [ ] Fazer o `consumer` e o `load-producer` dependerem de `testFixtures(project(":event-contract"))` em todas as suítes.
-- [ ] Substituir pelo provider a construção direta de `ServiceOrderEvent` nos testes.
+- [x] Aplicar `java-test-fixtures` no `event-contract`, apontando para `src/test-commons/java`.
+- [x] Criar o `ServiceOrderEventProvider` com fábricas para os cenários que os testes já usam: `withStatus`, `withTypeAndStatus` e `randomTypeAndStatus(Random)`. A fábrica "com `producedAt`" não foi criada porque nenhum teste usa (YAGNI).
+- [x] Fazer o `consumer` e o `load-producer` dependerem de `testFixtures(project(":event-contract"))` em todas as suítes.
+- [x] Substituir pelo provider a construção direta de `ServiceOrderEvent` nos testes. Os classpaths de produção e os boot jars não mudam.
 
 ## T5. Componente load no load-producer
 

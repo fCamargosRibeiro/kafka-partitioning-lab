@@ -16,10 +16,12 @@ dependencies {
     annotationProcessor("org.projectlombok:lombok")
 
     // Unitários: sem Spring, só JUnit, Mockito e AssertJ
+    testImplementation(testFixtures(project(":event-contract")))
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
     // Componente: fluxo ponta a ponta com Kafka no Testcontainers
+    testComponentImplementation(testFixtures(project(":event-contract")))
     testComponentImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testComponentImplementation("org.springframework.boot:spring-boot-starter-kafka-test")
     testComponentImplementation("org.springframework.boot:spring-boot-testcontainers")
