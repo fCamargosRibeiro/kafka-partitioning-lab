@@ -6,6 +6,7 @@ import com.partitioninglab.serviceorder.api.ExperimentTopic;
 import com.partitioninglab.serviceorder.api.Topics;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.ListOffsetsResult.ListOffsetsResultInfo;
@@ -56,6 +57,13 @@ class DrainMonitor {
         for (ExperimentTopic topic : ExperimentTopic.values()) {
             arms.put(topic, new Arm(topic, meterRegistry));
         }
+    }
+
+    // Timeout curto: com o broker fora do ar, o close padrão segura o shutdown por até 60 s.
+    // Fecha aqui, e não num bean à parte, para o cliente não sumir antes do monitor que o usa
+    @PreDestroy
+    void closeAdminClient() {
+        adminClient.close(Duration.ofSeconds(2));
     }
 
     void markStarted(ExperimentTopic topic, Instant now) {

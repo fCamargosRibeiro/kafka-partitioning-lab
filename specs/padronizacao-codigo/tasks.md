@@ -74,7 +74,7 @@ Regras: R7. Critérios: CA3 e CA4 (parcial).
 
 Regras: R8, R10–R13. Critérios: CA3–CA6.
 
-- [x] Criar o bean do `AdminClient` (`drainAdminClient`, no `KafkaExperimentConfig`), com fechamento em 2 s por um `DisposableBean` ao lado da definição, e injetá-lo pelo construtor do `DrainMonitor`.
+- [x] Criar o bean do `AdminClient` (`drainAdminClient`, no `KafkaExperimentConfig`), sem fechamento automático do Spring, e injetá-lo pelo construtor do `DrainMonitor`, que o fecha em 2 s no `@PreDestroy` (Q26).
 - [x] Extrair `Arm` e o `@Scheduled` para `DrainMonitor`, sem mudar o cálculo. Os testes da T1 passam sem alterar nenhuma asserção: muda só a montagem, que passa a injetar o `AdminClient` falso direto, sem `mockStatic`. O `ExperimentService` fica só com o start dos listeners.
 - [x] Trocar o retorno nulo por `Optional` em `settledSeconds` e em `AssignmentTracker.lastChange`. Os campos de `ArmStatusResponse` continuam podendo ser nulos.
 - [x] Renomear `ArmStatus` para `experiment/api/ArmStatusResponse`. O JSON fica idêntico, porque os nomes dos componentes do record não mudaram.
