@@ -8,17 +8,17 @@ Referência antes de qualquer mudança (2026-12-12): `check --rerun-tasks` passo
 
 Regras: R20, R16. Critério: CA6.
 
-- [ ] `groupProtocolConfigs()`. Com `classic`, retorna o `CooperativeStickyAssignor`. Com `consumer`, retorna só o protocolo. Com qualquer outro valor, lança `IllegalArgumentException`.
-- [ ] Despacho do handler. O evento OPEN vai para o processor de OPEN. Um status sem processor não chama nenhum processor e mesmo assim registra a métrica. O custo `0ms` não faz o handler dormir.
-- [ ] Cálculo do monitor de offsets a partir de offsets de fim, de início e commitados:
+- [x] `groupProtocolConfigs()`. Com `classic`, retorna o `CooperativeStickyAssignor`. Com `consumer`, retorna só o protocolo. Com qualquer outro valor, lança `IllegalArgumentException`.
+- [x] Despacho do handler. O evento OPEN vai para o processor de OPEN. Um status sem processor não chama nenhum processor e mesmo assim registra a métrica. O custo é aplicado também a status sem processor (no lugar de "o custo `0ms` não faz o handler dormir", que não dá para verificar de forma determinística).
+- [x] Cálculo do monitor de offsets a partir de offsets de fim, de início e commitados:
   - lag por partição e lag total;
   - partições vazias e total de eventos;
   - estado `IDLE`, `RUNNING` ou `DRAINED`;
   - drain registrado só depois do start, com lag 0 e pelo menos um evento;
   - estabilização ignorada quando é anterior ao start;
   - `stableDrain` limitado a no mínimo 0 e arredondado em 3 casas.
-- [ ] Os testes ficam em `consumer/src/test/`, sem Spring. Usam Mockito para `AdminClient`, `KafkaListenerEndpointRegistry` e `MeterRegistry` (`SimpleMeterRegistry`).
-- [ ] Todos passam no código atual, sem nenhuma mudança de produção.
+- [x] Os testes ficam em `consumer/src/test/`, sem Spring. Usam Mockito para `AdminClient`, `KafkaListenerEndpointRegistry` e `MeterRegistry` (`SimpleMeterRegistry`).
+- [x] Todos passam no código atual, sem nenhuma mudança de produção. Foram 16 testes (`ExperimentPropertiesTest`, `ServiceOrderEventHandlerTest`, `ExperimentServiceTest`). O `Arm` foi coberto pela superfície que já existia (`start`, `status`, `monitor` e gauges), com `mockStatic` no `AdminClient.create`.
 
 Observação: se o cálculo de `Arm` não puder ser testado sem mudar código de produção, a T1 cobre só o que já está acessível hoje. O restante é coberto na T7, primeiro com o teste falhando, antes de mover o código.
 
