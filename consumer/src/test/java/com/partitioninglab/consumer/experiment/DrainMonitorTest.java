@@ -13,10 +13,13 @@ import org.apache.kafka.clients.admin.OffsetSpec;
 import org.apache.kafka.clients.consumer.OffsetAndMetadata;
 import org.apache.kafka.common.KafkaFuture;
 import org.apache.kafka.common.TopicPartition;
+import org.apache.kafka.common.errors.TimeoutException;
+import org.apache.kafka.common.internals.KafkaFutureImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.invocation.InvocationOnMock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
@@ -24,36 +27,41 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.RETURNS_DEFAULTS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
  * Caracteriza o monitor de drain: os offsets vêm de um
- * AdminClient falso, montado a partir de tabelas de offset de início, de fim e commitados.
+ * AdminClient falso, montado a partir de tabelas de offset de início, de fim e commitados. A leitura de um tópico
+ * também pode ser interrompida ou falhar, para os casos de erro.
  */
 @ExtendWith(MockitoExtension.class)
 class DrainMonitorTest {
 
     private static final String BALANCED_TOPIC = ExperimentTopic.BALANCED.topicName();
     private static final String BALANCED_GROUP = "group-balanced";
-
-    @Mock
-    private AdminClient adminClient;
+    private static final String BY_TYPE_STATUS_TOPIC = ExperimentTopic.BY_TYPE_STATUS.topicName();
 
     @Mock
     private ServiceOrderComponent serviceOrder;
 
+    private final AdminClient adminClient = mock(AdminClient.class, this::fakeAdmin);
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private final AssignmentTracker assignmentTracker = new AssignmentTracker();
     private final Map<String, long[]> startOffsets = new HashMap<>();
     private final Map<String, long[]> endOffsets = new HashMap<>();
     private final Map<String, Map<TopicPartition, OffsetAndMetadata>> committedOffsets = new HashMap<>();
+    private String interruptedTopic;
+    private String failingTopic;
 
     private DrainMonitor drainMonitor;
 
@@ -63,9 +71,6 @@ class DrainMonitorTest {
             startOffsets.put(topic.topicName(), new long[Topics.PARTITIONS]);
             endOffsets.put(topic.topicName(), new long[Topics.PARTITIONS]);
         }
-        when(adminClient.listOffsets(anyMap())).thenAnswer(invocation -> listOffsets(invocation.getArgument(0)));
-        when(adminClient.listConsumerGroupOffsets(anyString()))
-                .thenAnswer(invocation -> committed(invocation.getArgument(0)));
         // Ids arbitrários: o que importa é o monitor ler os commits do group que o componente informa
         when(serviceOrder.groupId(any())).thenAnswer(invocation -> "group-" + invocation.<ExperimentTopic>getArgument(0).arm());
         when(serviceOrder.groupProtocol()).thenReturn("classic");
@@ -213,6 +218,32 @@ class DrainMonitorTest {
         assertThat(millis).isEqualTo(Math.rint(millis));
     }
 
+    @Test
+    void dadoLeituraInterrompidaNoPrimeiroBraco_quandoMonitorar_deveRestaurarAInterrupcaoSemLerOSegundoBraco() {
+        // Given
+        interruptedTopic = BALANCED_TOPIC;
+
+        // When
+        drainMonitor.monitor();
+
+        // Then
+        boolean interrupted = Thread.interrupted(); // lê e limpa o sinal, para não vazar para os outros testes
+        assertThat(interrupted).isTrue();
+        verify(adminClient, never()).listOffsets(argThat(request -> topicOf(request).equals(BY_TYPE_STATUS_TOPIC)));
+    }
+
+    @Test
+    void dadoErroDeLeituraNoPrimeiroBraco_quandoMonitorar_deveLerOSegundoBracoMesmoAssim() {
+        // Given
+        failingTopic = BALANCED_TOPIC;
+
+        // When
+        drainMonitor.monitor();
+
+        // Then
+        assertThat(Thread.currentThread().isInterrupted()).isFalse();
+        verify(adminClient, times(2)).listOffsets(argThat(request -> topicOf(request).equals(BY_TYPE_STATUS_TOPIC)));
+    }
 
     // Atribuição e start no mesmo Instant contam como "depois do start"; o relógio precisa avançar entre os dois
     private static void waitUntilClockPasses(Instant instant) {
@@ -231,13 +262,48 @@ class DrainMonitorTest {
                 .put(new TopicPartition(BALANCED_TOPIC, partition), new OffsetAndMetadata(offset));
     }
 
+    // Fake em vez de stubs: cada caso consulta só os métodos de que precisa, sem stub sem uso
+    private Object fakeAdmin(InvocationOnMock invocation) throws Throwable {
+        return switch (invocation.getMethod().getName()) {
+            case "listOffsets" -> listOffsets(invocation.getArgument(0));
+            case "listConsumerGroupOffsets" -> committed(invocation.getArgument(0));
+            default -> RETURNS_DEFAULTS.answer(invocation);
+        };
+    }
+
+    private static String topicOf(Map<TopicPartition, OffsetSpec> request) {
+        return request.keySet().iterator().next().topic();
+    }
+
     private ListOffsetsResult listOffsets(Map<TopicPartition, OffsetSpec> request) {
+        String topic = topicOf(request);
+        if (topic.equals(interruptedTopic)) {
+            // A thread é interrompida enquanto espera a resposta do broker, que não chega
+            Thread.currentThread().interrupt();
+            return resultOf(request, tp -> new KafkaFutureImpl<>());
+        }
+        if (topic.equals(failingTopic)) {
+            return resultOf(request, tp -> failed(new TimeoutException("broker fora do ar")));
+        }
         Map<TopicPartition, KafkaFuture<ListOffsetsResultInfo>> result = new HashMap<>();
         request.forEach((tp, spec) -> {
             long[] offsets = spec instanceof OffsetSpec.EarliestSpec ? startOffsets.get(tp.topic()) : endOffsets.get(tp.topic());
             result.put(tp, KafkaFuture.completedFuture(new ListOffsetsResultInfo(offsets[tp.partition()], -1, Optional.empty())));
         });
         return new ListOffsetsResult(result);
+    }
+
+    private static ListOffsetsResult resultOf(Map<TopicPartition, OffsetSpec> request,
+                                              Function<TopicPartition, KafkaFuture<ListOffsetsResultInfo>> future) {
+        Map<TopicPartition, KafkaFuture<ListOffsetsResultInfo>> result = new HashMap<>();
+        request.keySet().forEach(tp -> result.put(tp, future.apply(tp)));
+        return new ListOffsetsResult(result);
+    }
+
+    private static KafkaFuture<ListOffsetsResultInfo> failed(Exception error) {
+        KafkaFutureImpl<ListOffsetsResultInfo> future = new KafkaFutureImpl<>();
+        future.completeExceptionally(error);
+        return future;
     }
 
     // O construtor de ListConsumerGroupOffsetsResult não é público: o mock responde os commits do group e o padrão no resto

@@ -20,6 +20,10 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
+    // Integração: endpoints com slice (@WebMvcTest), sem Kafka
+    testIntegrationImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+    testIntegrationRuntimeOnly("org.junit.platform:junit-platform-launcher")
+
     // Componente: fluxo ponta a ponta com Kafka no Testcontainers
     testComponentImplementation(testFixtures(project(":event-contract")))
     testComponentImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
