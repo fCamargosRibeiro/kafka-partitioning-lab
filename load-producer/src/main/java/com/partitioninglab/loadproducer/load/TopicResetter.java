@@ -2,14 +2,15 @@ package com.partitioninglab.loadproducer.load;
 
 import com.partitioninglab.serviceorder.api.ExperimentTopic;
 import com.partitioninglab.serviceorder.api.Topics;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.NewTopic;
 import org.apache.kafka.common.errors.TopicExistsException;
 import org.apache.kafka.common.errors.UnknownTopicOrPartitionException;
-import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
@@ -19,26 +20,30 @@ import java.util.concurrent.ExecutionException;
 @Slf4j
 class TopicResetter {
 
-    private final KafkaAdmin kafkaAdmin;
+    private final AdminClient admin;
 
-    TopicResetter(KafkaAdmin kafkaAdmin) {
-        this.kafkaAdmin = kafkaAdmin;
+    TopicResetter(AdminClient admin) {
+        this.admin = admin;
+    }
+
+    // Timeout curto: com o broker fora do ar, o close padrão segura o shutdown por até 60 s
+    @PreDestroy
+    void closeAdminClient() {
+        admin.close(Duration.ofSeconds(2));
     }
 
     void reset(List<ExperimentTopic> topics) throws Exception {
         List<String> names = topics.stream().map(ExperimentTopic::topicName).toList();
-        try (AdminClient admin = AdminClient.create(kafkaAdmin.getConfigurationProperties())) {
-            Set<String> existing = admin.listTopics().names().get();
-            List<String> toDelete = names.stream().filter(existing::contains).toList();
-            if (!toDelete.isEmpty()) {
-                log.info("Apagando tópicos {}", toDelete);
-                admin.deleteTopics(toDelete).all().get();
-            }
-            for (String name : names) {
-                createWhenDeleted(admin, name);
-            }
-            waitForLeaders(admin, names);
+        Set<String> existing = admin.listTopics().names().get();
+        List<String> toDelete = names.stream().filter(existing::contains).toList();
+        if (!toDelete.isEmpty()) {
+            log.info("Apagando tópicos {}", toDelete);
+            admin.deleteTopics(toDelete).all().get();
         }
+        for (String name : names) {
+            createWhenDeleted(admin, name);
+        }
+        waitForLeaders(admin, names);
     }
 
     // Logo após a criação as partições ainda não têm líder; publicar antes disso gera NotLeaderOrFollower e retries
