@@ -1,4 +1,4 @@
-package com.partitioninglab.loadproducer;
+package com.partitioninglab.loadproducer.load;
 
 import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
 import com.partitioninglab.serviceorder.api.StatusType;

@@ -1,4 +1,4 @@
-package com.partitioninglab.loadproducer;
+package com.partitioninglab.loadproducer.load;
 
 import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
 
@@ -7,17 +7,17 @@ import java.util.Random;
 import java.util.UUID;
 
 /** Gera eventos sintéticos de forma reproduzível: a mesma semente produz a mesma sequência. */
-public class EventGenerator {
+class EventGenerator {
 
     private final Distribution distribution;
     private final Random random;
 
-    public EventGenerator(Distribution distribution, long seed) {
+    EventGenerator(Distribution distribution, long seed) {
         this.distribution = distribution;
         this.random = new Random(seed);
     }
 
-    public ServiceOrderEvent next() {
+    ServiceOrderEvent next() {
         UUID id = new UUID(random.nextLong(), random.nextLong());
         return new ServiceOrderEvent(id, distribution.nextType(random), distribution.nextStatus(random), Instant.now());
     }

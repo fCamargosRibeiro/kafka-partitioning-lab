@@ -51,9 +51,9 @@ Regras: R15. Critério: CA8.
 
 Regras: R9. Critério: CA3.
 
-- [ ] Mover `LoadRunner`, `EventGenerator`, `Distribution`, `PartitionHistogram`, `TopicResetter` e `LoadProperties` para `com.partitioninglab.loadproducer.load`, todos package-private.
-- [ ] `LoadProducerApplication` continua pública no pacote raiz.
-- [ ] Mover os testes do `load-producer` para o mesmo pacote.
+- [x] Mover `LoadRunner`, `EventGenerator`, `Distribution`, `PartitionHistogram`, `TopicResetter` e `LoadProperties` para `com.partitioninglab.loadproducer.load`, todos package-private (só o `run()` continua público, porque implementa `CommandLineRunner`).
+- [x] `LoadProducerApplication` continua pública no pacote raiz. Smoke test: a aplicação sobe com broker inexistente, encontra os beans e faz o binding dos argumentos. O nome do logger muda para `loadproducer.load.*`, mas o `run-scenario.sh` lê só o texto da mensagem.
+- [x] Mover os testes do `load-producer` para o mesmo pacote.
 
 ## T6. Componente serviceorder no consumer
 

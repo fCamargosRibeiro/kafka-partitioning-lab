@@ -1,4 +1,4 @@
-package com.partitioninglab.loadproducer;
+package com.partitioninglab.loadproducer.load;
 
 import com.partitioninglab.serviceorder.api.ExperimentTopic;
 import com.partitioninglab.serviceorder.api.Topics;
@@ -17,15 +17,15 @@ import java.util.concurrent.ExecutionException;
 /** Apaga e recria os tópicos para cada rodada começar com as 100 partições vazias. */
 @Component
 @Slf4j
-public class TopicResetter {
+class TopicResetter {
 
     private final KafkaAdmin kafkaAdmin;
 
-    public TopicResetter(KafkaAdmin kafkaAdmin) {
+    TopicResetter(KafkaAdmin kafkaAdmin) {
         this.kafkaAdmin = kafkaAdmin;
     }
 
-    public void reset(List<ExperimentTopic> topics) throws Exception {
+    void reset(List<ExperimentTopic> topics) throws Exception {
         List<String> names = topics.stream().map(ExperimentTopic::topicName).toList();
         try (AdminClient admin = AdminClient.create(kafkaAdmin.getConfigurationProperties())) {
             Set<String> existing = admin.listTopics().names().get();

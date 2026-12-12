@@ -1,22 +1,22 @@
-package com.partitioninglab.loadproducer;
+package com.partitioninglab.loadproducer.load;
 
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicLongArray;
 
 /** Quantos eventos caíram em cada partição de um tópico. Seguro para os callbacks do producer. */
-public class PartitionHistogram {
+class PartitionHistogram {
 
     private final AtomicLongArray counts;
 
-    public PartitionHistogram(int partitions) {
+    PartitionHistogram(int partitions) {
         this.counts = new AtomicLongArray(partitions);
     }
 
-    public void record(int partition) {
+    void record(int partition) {
         counts.incrementAndGet(partition);
     }
 
-    public long[] snapshot() {
+    long[] snapshot() {
         long[] values = new long[counts.length()];
         for (int i = 0; i < values.length; i++) {
             values[i] = counts.get(i);
@@ -24,7 +24,7 @@ public class PartitionHistogram {
         return values;
     }
 
-    public long usedPartitions() {
+    long usedPartitions() {
         return Arrays.stream(snapshot()).filter(c -> c > 0).count();
     }
 
@@ -33,7 +33,7 @@ public class PartitionHistogram {
      * 1,0 é distribuição perfeita. Com N threads, o drain termina quando acaba a thread mais carregada,
      * então esse fator dá uma ideia de quanto o braço vai demorar a mais.
      */
-    public String summary() {
+    String summary() {
         long[] values = snapshot();
         long total = Arrays.stream(values).sum();
         long max = Arrays.stream(values).max().orElse(0);

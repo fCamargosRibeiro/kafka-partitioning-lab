@@ -1,4 +1,4 @@
-package com.partitioninglab.loadproducer;
+package com.partitioninglab.loadproducer.load;
 
 import com.partitioninglab.serviceorder.api.ExperimentTopic;
 import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
@@ -20,13 +20,13 @@ import java.util.concurrent.CompletableFuture;
  */
 @Component
 @Slf4j
-public class LoadRunner implements CommandLineRunner {
+class LoadRunner implements CommandLineRunner {
 
     private final KafkaTemplate<String, ServiceOrderEvent> kafkaTemplate;
     private final TopicResetter topicResetter;
     private final LoadProperties properties;
 
-    public LoadRunner(KafkaTemplate<String, ServiceOrderEvent> kafkaTemplate,
+    LoadRunner(KafkaTemplate<String, ServiceOrderEvent> kafkaTemplate,
                       TopicResetter topicResetter,
                       LoadProperties properties) {
         this.kafkaTemplate = kafkaTemplate;

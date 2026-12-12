@@ -1,4 +1,4 @@
-package com.partitioninglab.loadproducer;
+package com.partitioninglab.loadproducer.load;
 
 import com.partitioninglab.serviceorder.api.ExperimentTopic;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -13,13 +13,13 @@ import java.util.List;
  * @param seed        semente do sorteio, para as rodadas serem reproduzíveis
  */
 @ConfigurationProperties("load")
-public record LoadProperties(int events,
+record LoadProperties(int events,
                              Distribution distribution,
                              String target,
                              boolean resetTopics,
                              long seed) {
 
-    public List<ExperimentTopic> targetTopics() {
+    List<ExperimentTopic> targetTopics() {
         if ("both".equals(target)) {
             return List.of(ExperimentTopic.values());
         }

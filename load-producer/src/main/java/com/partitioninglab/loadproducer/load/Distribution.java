@@ -1,4 +1,4 @@
-package com.partitioninglab.loadproducer;
+package com.partitioninglab.loadproducer.load;
 
 import com.partitioninglab.serviceorder.api.ServiceOrderType;
 import com.partitioninglab.serviceorder.api.StatusType;
@@ -6,7 +6,7 @@ import com.partitioninglab.serviceorder.api.StatusType;
 import java.util.Random;
 
 /** Como o gerador sorteia tipo e status de cada evento. */
-public enum Distribution {
+enum Distribution {
 
     /** Uniforme entre as 30 combinações: o desbalanceamento vem só da chave de baixa cardinalidade. */
     UNIFORM {
