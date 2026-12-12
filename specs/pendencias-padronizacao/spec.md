@@ -1,6 +1,6 @@
 # Spec: pendências da padronização
 
-Status: **aprovada** (2026-12-12)
+Status: **concluída** (2026-12-12)
 
 Origem: seção "Fora de escopo" de [`specs/padronizacao-codigo/spec.md`](../padronizacao-codigo/spec.md). São dois bugs que já existiam antes da padronização, encontrados pelo `/code-review`, e um desvio da regra de inversão de dependência, encontrado na verificação final.
 

@@ -33,6 +33,6 @@ Regras: R6–R8, R10, R11. Critério: CA6.
 
 Critérios: CA7, CA8.
 
-- [ ] `gradlew.bat clean check --rerun-tasks` com Docker, com 0 testes pulados.
-- [ ] Comparar com a `padronizacao-codigo` as strings literais de produção, as properties e os arquivos `compose.yaml`, `observability/` e `scripts/`.
-- [ ] Na spec da padronização, fazer a seção "Fora de escopo" apontar para esta spec, e marcar esta spec como concluída.
+- [x] `gradlew.bat clean check --rerun-tasks` com Docker: 37 testes, 0 pulados, com os 2 testes de componente executados.
+- [x] Comparar com a `padronizacao-codigo` as strings literais de produção, as properties e os arquivos `compose.yaml`, `observability/` e `scripts/`. Properties, `compose.yaml`, `observability/` e `scripts/` não mudaram. Os literais de produção só mudam na constante `BOTH`, que tem o mesmo valor, na mensagem do 400 (R4) e no `destroyMethod = ""` do bean novo (R6).
+- [x] Na spec da padronização, fazer a seção "Fora de escopo" apontar para esta spec, e marcar esta spec como concluída.
