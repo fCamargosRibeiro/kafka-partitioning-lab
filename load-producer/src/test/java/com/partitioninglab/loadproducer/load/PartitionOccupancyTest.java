@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -36,20 +35,6 @@ class PartitionOccupancyTest {
 
         // Then
         assertThat(partitions.size()).isLessThanOrEqualTo(ServiceOrderType.values().length * StatusType.values().length);
-    }
-
-    @Test
-    void dadoChaveIdDaOrdem_quandoCalcularParticoes_deveOcuparTodasAsParticoes() {
-        // Given
-        EventGenerator generator = new EventGenerator(Distribution.UNIFORM, 42);
-
-        // When
-        long used = IntStream.range(0, 10_000)
-                .map(i -> partitionOf(ExperimentTopic.BALANCED, generator.next()))
-                .distinct().count();
-
-        // Then
-        assertThat(used).isEqualTo(Topics.PARTITIONS);
     }
 
     private static int partitionOf(ExperimentTopic topic, ServiceOrderEvent event) {

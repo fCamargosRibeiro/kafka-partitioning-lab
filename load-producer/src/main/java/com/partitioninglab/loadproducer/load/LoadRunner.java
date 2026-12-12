@@ -5,7 +5,6 @@ import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
 import com.partitioninglab.serviceorder.api.Topics;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -15,21 +14,21 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * Publica os MESMOS eventos em cada tópico alvo; só a chave muda. Assim a única variável do experimento
- * é a estratégia de particionamento.
+ * Publica os MESMOS eventos em cada tópico alvo; só a chave e o particionador mudam. Assim a única variável
+ * do experimento é a estratégia de particionamento.
  */
 @Component
 @Slf4j
 class LoadRunner implements CommandLineRunner {
 
-    private final KafkaTemplate<String, ServiceOrderEvent> kafkaTemplate;
+    private final ArmTemplates armTemplates;
     private final TopicResetter topicResetter;
     private final LoadProperties properties;
 
-    LoadRunner(KafkaTemplate<String, ServiceOrderEvent> kafkaTemplate,
+    LoadRunner(ArmTemplates armTemplates,
                       TopicResetter topicResetter,
                       LoadProperties properties) {
-        this.kafkaTemplate = kafkaTemplate;
+        this.armTemplates = armTemplates;
         this.topicResetter = topicResetter;
         this.properties = properties;
     }
@@ -55,11 +54,11 @@ class LoadRunner implements CommandLineRunner {
             ServiceOrderEvent event = generator.next();
             for (ExperimentTopic topic : topics) {
                 PartitionHistogram histogram = histograms.get(topic);
-                sends.add(kafkaTemplate.send(topic.topicName(), topic.key(event), event)
+                sends.add(armTemplates.templateFor(topic).send(topic.topicName(), topic.key(event), event)
                         .thenAccept(result -> histogram.record(result.getRecordMetadata().partition())));
             }
         }
-        kafkaTemplate.flush();
+        armTemplates.flush();
         CompletableFuture.allOf(sends.toArray(CompletableFuture[]::new)).join();
 
         log.info("Publicados {} registros em {} ms", sends.size(), (System.nanoTime() - start) / 1_000_000);

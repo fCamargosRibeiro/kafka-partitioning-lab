@@ -14,12 +14,13 @@ import java.util.EnumMap;
 import java.util.Map;
 
 /**
- * Métricas do lado do processamento. A tag {@code group} é o braço ({@code balanced} ou {@code by-type-status}).
+ * Métricas do lado do processamento. A tag {@code group} é o braço ({@code round-robin}, {@code by-type-status}
+ * ou {@code kafka-default}).
  * <ul>
  *   <li>{@code experiment.events.processed{group,partition}}: mensagens processadas por partição; mostra as ociosas</li>
  *   <li>{@code experiment.event.latency{group}}: da produção até o fim do processamento</li>
  * </ul>
- * O throughput por thread vem do timer {@code spring.kafka.listener{name="balanced-0"...}} do próprio Spring Kafka.
+ * O throughput por thread vem do timer {@code spring.kafka.listener{name="round-robin-0"...}} do próprio Spring Kafka.
  */
 @Component
 class ServiceOrderMetrics {

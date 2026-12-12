@@ -1,0 +1,95 @@
+# Tasks: particionamento round-robin com produção contínua
+
+Spec: [spec.md](spec.md). Cada task começa pelo teste que falha, recebe a menor mudança que o faz passar e vira um commit na branch `particionamento-round-robin`, com autorização explícita e conferindo o stage antes. No fim de cada task, `gradlew.bat check` passa com Docker e com os testes de componente executados.
+
+## T1. Três braços no contrato, no producer e no consumer
+
+Regras: R1–R4, R9, R12–R14. Critérios: CA1 (código e testes), CA4.
+
+Seam confirmado com o usuário: só o teste de componente. Os testes existentes foram apenas adaptados aos valores novos.
+
+- [x] Teste (vermelho): os dois testes de componente fazem o start com `group=all` e exigem os grupos `round-robin`, `by-type-status` e `kafka-default` drenados no status. Falhou no código atual com 400 no `POST /experiment/start?group=all`.
+- [x] Contrato: `ExperimentTopic` com `ROUND_ROBIN`, `BY_TYPE_STATUS` e `KAFKA_DEFAULT`, com a estratégia de cada braço no enum novo `PartitioningStrategy` (`KEY_HASH`, `ROUND_ROBIN`, `CLIENT_DEFAULT`). Nos braços sem chave, a chave é nula. `Topics` com as três constantes, sem o `BALANCED`.
+- [x] Consumer: três listeners com `autoStartup=false`, o `KafkaExperimentConfig` criando os tópicos a partir de `ExperimentTopic.values()`, e o controller com `all` no lugar de `both`. No producer, o `--target` aceita `all` e esse é o padrão.
+- [x] Testes adaptados: `ExperimentTopicTest`, `DrainMonitorTest`, `ExperimentServiceTest`, `ServiceOrderServiceTest`, `ExperimentControllerTest` (`all` no lugar de `both`, e o `detail` com os quatro valores) e `TopicResetterTest` (três tópicos e três criações). O caso do `PartitionOccupancyTest` que verificava a chave por id da ordem foi removido junto com o braço `balanced`.
+- [x] `gradlew.bat check` com Docker: 36 testes, 0 falhas, 0 pulados, com os 2 testes de componente executados. Script, dashboard e README ainda citam `balanced`/`both` e serão atualizados nas tasks T7, T8 e T10.
+
+## T2. Producer round-robin
+
+Regras: R5, R27. Critério: CA2.
+
+Seam confirmado com o usuário: `ArmTemplates.templateFor(ExperimentTopic)`, em testes unitários sem Spring e sem broker. O `LoadRunner` só delega e fica coberto pelo teste de componente (T6).
+
+- [x] Teste (vermelho): o producer do braço `round-robin` é configurado com `partitioner.class=RoundRobinPartitioner`, e o template padrão não tem particionador configurado. Falhou na compilação, porque o `ArmTemplates` não existia.
+- [x] Teste: o `RoundRobinPartitioner` aplicado a 10.000 eventos numa topologia de 100 partições, sem broker, põe 100 eventos em cada partição. O particionador é lido da configuração do template do round-robin. Passou de primeira, porque a configuração já tinha entrado no teste anterior.
+- [x] Implementação: um segundo `KafkaTemplate` para o round-robin, no `ArmTemplates`. O envio escolhe o template pela estratégia do braço, e a chave continua vindo do `ExperimentTopic`.
+- [x] `gradlew.bat check` com Docker: 39 testes, 0 falhas, 0 pulados. Os testes de componente do consumer vieram do cache da T1, porque o consumer não mudou.
+
+## T3. Producer por taxa e duração
+
+Regras: R6–R8, R10. Critério: CA3.
+
+- [ ] Teste (vermelho): com relógio controlado, `rate=10` e `duration=2s` geram 20 envios por tópico, nos instantes `i/rate`, com o mesmo evento em cada tópico.
+- [ ] Teste: um atraso no meio da rodada faz os eventos pendentes saírem em seguida, sem perda, e o maior atraso é registrado.
+- [ ] Teste: com `duration=0s`, nada é publicado. `rate <= 0` ou duração negativa falham no startup.
+- [ ] Implementação: o `--events` sai, e entram `--rate` e `--duration`. O histograma é atualizado no callback, sem guardar os futures. O log de fim tem publicados, ocupação e maior atraso por tópico.
+
+## T4. Latência pelo timestamp do Kafka, com histograma
+
+Regras: R15, R16, R29. Critérios: CA5, CA6.
+
+- [ ] Teste (vermelho): um registro com timestamp conhecido, processado com relógio controlado, gera no timer exatamente `fim − timestamp`. Um timestamp negativo não gera amostra.
+- [ ] Teste (vermelho): o registro publica buckets de `experiment.event.latency` com limite finito acima de 10 min.
+- [ ] Implementação: `ServiceOrderMetrics` recebe um `Clock` e o timestamp do registro, e o timer tem histograma com `maximumExpectedValue` de 30 min.
+
+## T5. Percentis, máximo e pico de fila no status
+
+Regras: R17, R18. Critério: CA7.
+
+- [ ] Teste (vermelho): com valores conhecidos, P50, P95 e P99 ficam a até 1% do percentil exato, e o máximo é exato. Sem amostras, os campos são `null`.
+- [ ] Teste (vermelho): o `DrainMonitor` guarda em `maxPartitionLagPeak` o maior `maxPartitionLag` desde o start, mesmo depois de o lag cair. Um novo start zera o pico.
+- [ ] Implementação: percentis acumulados desde o start, com erro de no máximo 1% e sem janela, e os campos novos no `ArmStatusResponse`.
+- [ ] `CODING_STANDARDS` §8: incluir os campos de latência entre os campos nulos do contrato JSON.
+
+## T6. Teste de componente com os três braços
+
+Regras: R30. Critério: CA8.
+
+- [ ] Os dois testes de componente publicam no máximo 300 eventos por tópico, com custo `0ms`, e verificam, por braço: tudo processado, percentis preenchidos e `maxPartitionLagPeak` > 0. Cada teste termina em até 2 min.
+
+## T7. Script da rodada contínua
+
+Regras: R20–R22. Critério: CA9 (script).
+
+- [ ] `RATE`, `DURATION` e `PROCESSING_COST=500ms` como padrões, e recusa do terceiro argumento.
+- [ ] `members()` com os três groups novos.
+- [ ] Sequência do R21: recriar os tópicos, subir o consumer, start com `all`, esperar a atribuição, produzir, esperar o lag zerar com limite, e gravar `tailSeconds.txt`.
+- [ ] `lag.csv` a cada 5 s durante a produção e a cauda.
+- [ ] Rodada curta de fumaça (`RATE=20 DURATION=30s`) gera todos os arquivos.
+
+## T8. Dashboard
+
+Regras: R23. Critério: CA10.
+
+- [ ] Painéis por braço para os três braços, e o painel de P50/P95/P99 com `histogram_quantile`. O dashboard carrega no Grafana.
+
+## T9. Comparativo
+
+Regras: R24, R25. Critério: CA9 (comparativo).
+
+- [ ] Teste do parser, com o gerador executado sobre uma pasta de exemplo: lê os cinco arquivos, encerra nomeando o arquivo ausente ou a linha inválida, e mostra "—" para um braço sem eventos.
+- [ ] `comparativo.md` com as colunas do R24 e `comparativo.gif` com eixos fixos, legenda, rótulos diretos, linha de fim da produção e as cores da paleta em ordem fixa.
+
+## T10. Rodada de 10 min e README
+
+Regras: R31. Critério: CA11.
+
+- [ ] Rodada `RATE=100 DURATION=10m scripts/run-scenario.sh 100 uniform`, gravada em `docs/results/round-robin-continuo/100-uniform/`, com o comparativo.
+- [ ] README com os três braços, a hipótese, `all`, `RATE`/`DURATION`, a regra de uma thread por partição, o comparativo, os campos novos do status e o resultado medido.
+
+## Fechamento
+
+Critérios: CA1, CA12.
+
+- [ ] Nenhuma referência a `balanced` fora de `docs/results/`, `docs/evidence/` e das specs antigas.
+- [ ] `gradlew.bat clean check --rerun-tasks` com Docker e sem testes pulados.

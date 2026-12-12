@@ -43,7 +43,7 @@ class ServiceOrderServiceTest {
         ServiceOrderEvent event = event(StatusType.OPEN);
 
         // When
-        handler.handle(ExperimentTopic.BALANCED, record(event));
+        handler.handle(ExperimentTopic.ROUND_ROBIN, record(event));
 
         // Then
         verify(openProcessor).handle(event);
@@ -64,7 +64,7 @@ class ServiceOrderServiceTest {
         verify(openProcessor, never()).handle(any());
         verify(closedProcessor, never()).handle(any());
         assertThat(metrics.processedCount(ExperimentTopic.BY_TYPE_STATUS)).isEqualTo(1);
-        assertThat(metrics.processedCount(ExperimentTopic.BALANCED)).isZero();
+        assertThat(metrics.processedCount(ExperimentTopic.ROUND_ROBIN)).isZero();
     }
 
     @Test
@@ -75,13 +75,13 @@ class ServiceOrderServiceTest {
         ServiceOrderService handler = handlerWithCost(Duration.ZERO);
 
         // When
-        handler.handle(ExperimentTopic.BALANCED, record(event(StatusType.OPEN)));
+        handler.handle(ExperimentTopic.ROUND_ROBIN, record(event(StatusType.OPEN)));
 
         // Then
         double processedOnPartition = registry.get("experiment.events.processed")
-                .tag("group", "balanced").tag("partition", String.valueOf(PARTITION))
+                .tag("group", "round-robin").tag("partition", String.valueOf(PARTITION))
                 .counter().count();
-        long latencySamples = registry.get("experiment.event.latency").tag("group", "balanced").timer().count();
+        long latencySamples = registry.get("experiment.event.latency").tag("group", "round-robin").timer().count();
         assertThat(processedOnPartition).isEqualTo(1.0);
         assertThat(latencySamples).isEqualTo(1);
     }
@@ -96,7 +96,7 @@ class ServiceOrderServiceTest {
 
         // When
         long start = System.nanoTime();
-        handler.handle(ExperimentTopic.BALANCED, record(event(StatusType.READY_RUN)));
+        handler.handle(ExperimentTopic.ROUND_ROBIN, record(event(StatusType.READY_RUN)));
         Duration elapsed = Duration.ofNanos(System.nanoTime() - start);
 
         // Then

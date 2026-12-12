@@ -12,12 +12,14 @@ class ExperimentTopicTest {
     @Test
     void dadoBracosConhecidos_quandoBuscarPeloBraco_deveRetornarOTopicoDeCadaUm() {
         // When
-        Optional<ExperimentTopic> balanced = ExperimentTopic.findByArm("balanced");
+        Optional<ExperimentTopic> roundRobin = ExperimentTopic.findByArm("round-robin");
         Optional<ExperimentTopic> byTypeStatus = ExperimentTopic.findByArm("by-type-status");
+        Optional<ExperimentTopic> kafkaDefault = ExperimentTopic.findByArm("kafka-default");
 
         // Then
-        assertThat(balanced).contains(ExperimentTopic.BALANCED);
+        assertThat(roundRobin).contains(ExperimentTopic.ROUND_ROBIN);
         assertThat(byTypeStatus).contains(ExperimentTopic.BY_TYPE_STATUS);
+        assertThat(kafkaDefault).contains(ExperimentTopic.KAFKA_DEFAULT);
     }
 
     @Test

@@ -6,9 +6,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import java.util.List;
 
 /**
- * @param events      quantos eventos gerar (cada um vai para os dois tópicos)
+ * @param events      quantos eventos gerar (cada um vai para todos os tópicos alvo)
  * @param distribution como sortear tipo e status
- * @param target      {@code both}, {@code balanced} ou {@code by-type-status}
+ * @param target      {@code all}, {@code round-robin}, {@code by-type-status} ou {@code kafka-default}
  * @param resetTopics apaga e recria os tópicos antes de publicar, para cada rodada começar do zero
  * @param seed        semente do sorteio, para as rodadas serem reproduzíveis
  */
@@ -20,7 +20,7 @@ record LoadProperties(int events,
                              long seed) {
 
     List<ExperimentTopic> targetTopics() {
-        if ("both".equals(target)) {
+        if ("all".equals(target)) {
             return List.of(ExperimentTopic.values());
         }
         return List.of(ExperimentTopic.fromArm(target));

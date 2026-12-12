@@ -42,16 +42,17 @@ class ExperimentControllerTest {
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.detail", allOf(
                         containsString("balance"),
-                        containsString("balanced"),
+                        containsString("round-robin"),
                         containsString("by-type-status"),
-                        containsString("both"))));
+                        containsString("kafka-default"),
+                        containsString("all"))));
         verify(service, never()).start(any());
     }
 
     @Test
-    void dadoGroupBoth_quandoIniciar_deveIniciarOsDoisBracos() throws Exception {
+    void dadoGroupAll_quandoIniciar_deveIniciarOsTresBracos() throws Exception {
         // When
-        mockMvc.perform(post("/experiment/start").param("group", "both"))
+        mockMvc.perform(post("/experiment/start").param("group", "all"))
                 .andExpect(status().isOk());
 
         // Then
@@ -59,7 +60,7 @@ class ExperimentControllerTest {
     }
 
     @Test
-    void dadoGroupOmitido_quandoIniciar_deveIniciarOsDoisBracos() throws Exception {
+    void dadoGroupOmitido_quandoIniciar_deveIniciarOsTresBracos() throws Exception {
         // When
         mockMvc.perform(post("/experiment/start"))
                 .andExpect(status().isOk());

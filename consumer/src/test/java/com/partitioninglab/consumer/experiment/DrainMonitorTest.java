@@ -47,8 +47,8 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class DrainMonitorTest {
 
-    private static final String BALANCED_TOPIC = ExperimentTopic.BALANCED.topicName();
-    private static final String BALANCED_GROUP = "group-balanced";
+    private static final String ROUND_ROBIN_TOPIC = ExperimentTopic.ROUND_ROBIN.topicName();
+    private static final String ROUND_ROBIN_GROUP = "group-round-robin";
     private static final String BY_TYPE_STATUS_TOPIC = ExperimentTopic.BY_TYPE_STATUS.topicName();
 
     @Mock
@@ -88,11 +88,11 @@ class DrainMonitorTest {
         drainMonitor.monitor();
 
         // Then
-        ArmStatusResponse balanced = balancedStatus();
-        assertThat(balanced.totalLag()).isEqualTo(9);
-        assertThat(balanced.totalEvents()).isEqualTo(13);
-        assertThat(balanced.emptyPartitions()).isEqualTo(Topics.PARTITIONS - 2);
-        assertThat(balanced.maxPartitionLag()).isEqualTo(6);
+        ArmStatusResponse roundRobin = roundRobinStatus();
+        assertThat(roundRobin.totalLag()).isEqualTo(9);
+        assertThat(roundRobin.totalEvents()).isEqualTo(13);
+        assertThat(roundRobin.emptyPartitions()).isEqualTo(Topics.PARTITIONS - 2);
+        assertThat(roundRobin.maxPartitionLag()).isEqualTo(6);
         assertThat(gauge("experiment.lag.total")).isEqualTo(9);
         assertThat(gauge("experiment.partitions.empty")).isEqualTo(Topics.PARTITIONS - 2);
         assertThat(partitionLagGauge(0)).isEqualTo(6);
@@ -109,7 +109,7 @@ class DrainMonitorTest {
         drainMonitor.monitor();
 
         // Then
-        assertThat(balancedStatus().totalLag()).isEqualTo(5);
+        assertThat(roundRobinStatus().totalLag()).isEqualTo(5);
     }
 
     @Test
@@ -122,7 +122,7 @@ class DrainMonitorTest {
         drainMonitor.monitor();
 
         // Then
-        ArmStatusResponse status = balancedStatus();
+        ArmStatusResponse status = roundRobinStatus();
         assertThat(status.state()).isEqualTo("IDLE");
         assertThat(status.groupProtocol()).isEqualTo("classic");
         assertThat(status.startedAt()).isNull();
@@ -134,13 +134,13 @@ class DrainMonitorTest {
     void dadoBracoIniciadoComLag_quandoMonitorar_deveFicarRunningSemDrain() {
         // Given
         partition(0, 0, 10);
-        drainMonitor.markStarted(ExperimentTopic.BALANCED, Instant.now());
+        drainMonitor.markStarted(ExperimentTopic.ROUND_ROBIN, Instant.now());
 
         // When
         drainMonitor.monitor();
 
         // Then
-        ArmStatusResponse status = balancedStatus();
+        ArmStatusResponse status = roundRobinStatus();
         assertThat(status.state()).isEqualTo("RUNNING");
         assertThat(status.drainSeconds()).isNull();
     }
@@ -148,13 +148,13 @@ class DrainMonitorTest {
     @Test
     void dadoBracoIniciadoETopicoVazio_quandoMonitorar_deveFicarRunningSemDrain() {
         // Given
-        drainMonitor.markStarted(ExperimentTopic.BALANCED, Instant.now());
+        drainMonitor.markStarted(ExperimentTopic.ROUND_ROBIN, Instant.now());
 
         // When
         drainMonitor.monitor();
 
         // Then
-        ArmStatusResponse status = balancedStatus();
+        ArmStatusResponse status = roundRobinStatus();
         assertThat(status.state()).isEqualTo("RUNNING");
         assertThat(status.totalEvents()).isZero();
         assertThat(status.drainSeconds()).isNull();
@@ -164,7 +164,7 @@ class DrainMonitorTest {
     void dadoBracoIniciadoELagZerado_quandoMonitorar_deveMarcarDrainedComTempoDeDrain() {
         // Given
         partition(0, 0, 10);
-        drainMonitor.markStarted(ExperimentTopic.BALANCED, Instant.now());
+        drainMonitor.markStarted(ExperimentTopic.ROUND_ROBIN, Instant.now());
         drainMonitor.monitor();
         commit(0, 10);
 
@@ -172,7 +172,7 @@ class DrainMonitorTest {
         drainMonitor.monitor();
 
         // Then
-        ArmStatusResponse status = balancedStatus();
+        ArmStatusResponse status = roundRobinStatus();
         assertThat(status.state()).isEqualTo("DRAINED");
         assertThat(status.drainSeconds()).isNotNull().isGreaterThanOrEqualTo(0.0);
         assertThat(gauge("experiment.drain.seconds")).isEqualTo(status.drainSeconds());
@@ -182,16 +182,16 @@ class DrainMonitorTest {
     void dadoMudancaDeAtribuicaoAntesDoStart_quandoDrenar_deveIgnorarAEstabilizacao() {
         // Given
         partition(0, 0, 10);
-        assignmentTracker.onPartitionsAssigned(List.of(new TopicPartition(BALANCED_TOPIC, 0)));
-        waitUntilClockPasses(assignmentTracker.lastChange(BALANCED_TOPIC).orElseThrow());
-        drainMonitor.markStarted(ExperimentTopic.BALANCED, Instant.now());
+        assignmentTracker.onPartitionsAssigned(List.of(new TopicPartition(ROUND_ROBIN_TOPIC, 0)));
+        waitUntilClockPasses(assignmentTracker.lastChange(ROUND_ROBIN_TOPIC).orElseThrow());
+        drainMonitor.markStarted(ExperimentTopic.ROUND_ROBIN, Instant.now());
         commit(0, 10);
 
         // When
         drainMonitor.monitor();
 
         // Then
-        ArmStatusResponse status = balancedStatus();
+        ArmStatusResponse status = roundRobinStatus();
         assertThat(status.state()).isEqualTo("DRAINED");
         assertThat(status.assignmentSettledSeconds()).isNull();
         assertThat(status.stableDrainSeconds()).isNull();
@@ -201,15 +201,15 @@ class DrainMonitorTest {
     void dadoMudancaDeAtribuicaoDepoisDoStart_quandoDrenar_deveCalcularDrainEstavelArredondado() {
         // Given
         partition(0, 0, 10);
-        drainMonitor.markStarted(ExperimentTopic.BALANCED, Instant.now());
-        assignmentTracker.onPartitionsAssigned(List.of(new TopicPartition(BALANCED_TOPIC, 0)));
+        drainMonitor.markStarted(ExperimentTopic.ROUND_ROBIN, Instant.now());
+        assignmentTracker.onPartitionsAssigned(List.of(new TopicPartition(ROUND_ROBIN_TOPIC, 0)));
         commit(0, 10);
 
         // When
         drainMonitor.monitor();
 
         // Then
-        ArmStatusResponse status = balancedStatus();
+        ArmStatusResponse status = roundRobinStatus();
         assertThat(status.assignmentSettledSeconds()).isNotNull().isGreaterThanOrEqualTo(0.0);
         assertThat(status.stableDrainSeconds()).isNotNull()
                 .isGreaterThanOrEqualTo(0.0)
@@ -221,7 +221,7 @@ class DrainMonitorTest {
     @Test
     void dadoLeituraInterrompidaNoPrimeiroBraco_quandoMonitorar_deveRestaurarAInterrupcaoSemLerOSegundoBraco() {
         // Given
-        interruptedTopic = BALANCED_TOPIC;
+        interruptedTopic = ROUND_ROBIN_TOPIC;
 
         // When
         drainMonitor.monitor();
@@ -235,7 +235,7 @@ class DrainMonitorTest {
     @Test
     void dadoErroDeLeituraNoPrimeiroBraco_quandoMonitorar_deveLerOSegundoBracoMesmoAssim() {
         // Given
-        failingTopic = BALANCED_TOPIC;
+        failingTopic = ROUND_ROBIN_TOPIC;
 
         // When
         drainMonitor.monitor();
@@ -253,13 +253,13 @@ class DrainMonitorTest {
     }
 
     private void partition(int partition, long start, long end) {
-        startOffsets.get(BALANCED_TOPIC)[partition] = start;
-        endOffsets.get(BALANCED_TOPIC)[partition] = end;
+        startOffsets.get(ROUND_ROBIN_TOPIC)[partition] = start;
+        endOffsets.get(ROUND_ROBIN_TOPIC)[partition] = end;
     }
 
     private void commit(int partition, long offset) {
-        committedOffsets.computeIfAbsent(BALANCED_GROUP, group -> new HashMap<>())
-                .put(new TopicPartition(BALANCED_TOPIC, partition), new OffsetAndMetadata(offset));
+        committedOffsets.computeIfAbsent(ROUND_ROBIN_GROUP, group -> new HashMap<>())
+                .put(new TopicPartition(ROUND_ROBIN_TOPIC, partition), new OffsetAndMetadata(offset));
     }
 
     // Fake em vez de stubs: cada caso consulta só os métodos de que precisa, sem stub sem uso
@@ -314,20 +314,20 @@ class DrainMonitorTest {
                 : RETURNS_DEFAULTS.answer(invocation));
     }
 
-    private ArmStatusResponse balancedStatus() {
+    private ArmStatusResponse roundRobinStatus() {
         return drainMonitor.status().stream()
-                .filter(arm -> arm.group().equals("balanced"))
+                .filter(arm -> arm.group().equals("round-robin"))
                 .findFirst()
                 .orElseThrow();
     }
 
     private double gauge(String name) {
-        return registry.get(name).tag("group", "balanced").gauge().value();
+        return registry.get(name).tag("group", "round-robin").gauge().value();
     }
 
     private double partitionLagGauge(int partition) {
         return registry.get("experiment.partition.lag")
-                .tag("group", "balanced").tag("partition", String.valueOf(partition))
+                .tag("group", "round-robin").tag("partition", String.valueOf(partition))
                 .gauge().value();
     }
 }

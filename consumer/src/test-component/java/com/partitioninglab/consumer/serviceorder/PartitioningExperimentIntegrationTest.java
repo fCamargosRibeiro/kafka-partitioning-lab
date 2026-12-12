@@ -1,9 +1,13 @@
 package com.partitioninglab.consumer.serviceorder;
 
 import com.partitioninglab.serviceorder.api.ExperimentTopic;
+import com.partitioninglab.serviceorder.api.PartitioningStrategy;
 import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
 import com.partitioninglab.serviceorder.api.ServiceOrderEventProvider;
 import com.partitioninglab.serviceorder.api.StatusType;
+import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.clients.producer.RoundRobinPartitioner;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -25,9 +29,9 @@ import java.util.TreeSet;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.everyItem;
-import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.times;
@@ -38,8 +42,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Corretude do fluxo (não é o benchmark): os eventos chegam aos dois tópicos, a chave tipo+status
- * ocupa no máximo 30 partições, os dois braços drenam e o evento OPEN chega ao processor de OPEN.
+ * Corretude do fluxo (não é o benchmark): os eventos chegam aos três tópicos, a chave tipo+status
+ * ocupa no máximo 30 partições, o round-robin (publicado com o {@code RoundRobinPartitioner}, como no load-producer)
+ * espalha os eventos por mais partições, os três braços drenam e o evento OPEN chega ao processor de OPEN.
  * O experimento é ligado e acompanhado pelos endpoints públicos, como no script dos cenários.
  * Precisa de Docker; sem Docker o teste é pulado.
  */
@@ -63,6 +68,7 @@ class PartitioningExperimentIntegrationTest {
     static KafkaContainer kafka = new KafkaContainer("apache/kafka:4.1.0");
 
     private final KafkaTemplate<String, ServiceOrderEvent> kafkaTemplate;
+    private final KafkaTemplate<String, ServiceOrderEvent> roundRobinTemplate;
     private final MockMvc mockMvc;
 
     @MockitoSpyBean
@@ -70,11 +76,18 @@ class PartitioningExperimentIntegrationTest {
 
     PartitioningExperimentIntegrationTest(KafkaTemplate<String, ServiceOrderEvent> kafkaTemplate, MockMvc mockMvc) {
         this.kafkaTemplate = kafkaTemplate;
+        this.roundRobinTemplate = new KafkaTemplate<>(kafkaTemplate.getProducerFactory(),
+                Map.of(ProducerConfig.PARTITIONER_CLASS_CONFIG, RoundRobinPartitioner.class));
         this.mockMvc = mockMvc;
     }
 
+    @AfterEach
+    void closeRoundRobinProducer() {
+        roundRobinTemplate.destroy();
+    }
+
     @Test
-    void dadoMesmosEventosNosDoisBracos_quandoIniciarOExperimento_deveDrenarTudoComPoucasParticoesPorTipoStatus() throws Exception {
+    void dadoMesmosEventosNosTresBracos_quandoIniciarOExperimento_deveDrenarTudoComPoucasParticoesPorTipoStatus() throws Exception {
         // Given
         Map<ExperimentTopic, Set<Integer>> partitions = new EnumMap<>(ExperimentTopic.class);
         for (ExperimentTopic topic : ExperimentTopic.values()) {
@@ -89,24 +102,24 @@ class PartitioningExperimentIntegrationTest {
                 openEvents++;
             }
             for (ExperimentTopic topic : ExperimentTopic.values()) {
-                int partition = kafkaTemplate.send(topic.topicName(), topic.key(event), event)
+                int partition = templateFor(topic).send(topic.topicName(), topic.key(event), event)
                         .get().getRecordMetadata().partition();
                 partitions.get(topic).add(partition);
             }
         }
 
         // When
-        mockMvc.perform(post("/experiment/start").param("group", "both"))
+        mockMvc.perform(post("/experiment/start").param("group", "all"))
                 .andExpect(status().isOk());
 
         // Then
         assertThat(partitions.get(ExperimentTopic.BY_TYPE_STATUS)).hasSizeLessThanOrEqualTo(30);
-        assertThat(partitions.get(ExperimentTopic.BALANCED)).hasSizeGreaterThan(30);
+        assertThat(partitions.get(ExperimentTopic.ROUND_ROBIN)).hasSizeGreaterThan(30);
 
         await().atMost(Duration.ofSeconds(60)).untilAsserted(() ->
                 mockMvc.perform(get("/experiment/status"))
                         .andExpect(status().isOk())
-                        .andExpect(jsonPath("$", hasSize(ExperimentTopic.values().length)))
+                        .andExpect(jsonPath("$[*].group", containsInAnyOrder("round-robin", "by-type-status", "kafka-default")))
                         .andExpect(jsonPath("$[*].state", everyItem(equalTo("DRAINED"))))
                         .andExpect(jsonPath("$[*].processed", everyItem(equalTo(EVENTS))))
                         .andExpect(jsonPath("$[*].totalLag", everyItem(equalTo(0)))));
@@ -116,5 +129,9 @@ class PartitioningExperimentIntegrationTest {
         assertThat(openEvents).isPositive();
         verify(openProcessor, times(expectedOpenCalls)).handle(argThat(event -> event.statusType() == StatusType.OPEN));
         verify(openProcessor, times(expectedOpenCalls)).handle(any());
+    }
+
+    private KafkaTemplate<String, ServiceOrderEvent> templateFor(ExperimentTopic topic) {
+        return topic.strategy() == PartitioningStrategy.ROUND_ROBIN ? roundRobinTemplate : kafkaTemplate;
     }
 }
