@@ -1,0 +1,154 @@
+# Padrões de Codificação
+
+Padrões de stack, organização, nomes e boas práticas deste projeto. Se uma spec aprovada exigir algo diferente, seguir a spec e registrar o motivo.
+
+## 1. Stack
+
+- Java 25+
+- Spring Boot
+- Gradle com Kotlin DSL (`build.gradle.kts`) e Gradle Wrapper
+- JUnit 5 e Mockito
+- Lombok
+- SLF4J para logs
+
+Não adicionar dependência sem justificativa na spec.
+
+## 2. Idioma
+
+- Código (pacotes, classes, métodos, variáveis): inglês.
+- Nomes de métodos de teste: português.
+- Specs, documentação e README: português.
+
+## 3. Organização
+
+O projeto é organizado por componente (package-by-component), nunca por camada técnica. Não existem pacotes `controller/`, `service/`, `repository/` ou `dto/` na raiz.
+
+```text
+<projeto>/                      # kebab-case: order-service, payment-api
+├── AGENTS.md
+├── CODING_STANDARDS.md
+├── README.md
+├── specs/<feature>/
+│   ├── spec.md
+│   └── tasks.md
+├── docs/
+└── src/
+    ├── main/java/<pacote-raiz>/<componente>/
+    ├── test/                   # unitários
+    ├── test-integration/       # integração
+    ├── test-component/         # componente (ponta a ponta)
+    └── test-commons/           # providers e fixtures compartilhados
+```
+
+Estrutura de um componente:
+
+```text
+order/
+├── api/                        # contrato público
+│   ├── OrderComponent.java
+│   ├── OrderRequest.java
+│   └── OrderResponse.java
+├── OrderComponentImpl.java     # implementa OrderComponent
+├── OrderService.java           # regras de negócio
+└── OrderRepository.java        # só se houver persistência
+```
+
+Regras:
+
+- Só o que está em `api/` é público. O resto é package-private.
+- Um componente usa outro apenas pelo `api/` dele.
+- `Repository`, `Consumer`, `PropertiesLoader` e `AppExceptionCode` só existem quando forem necessários.
+
+## 4. Nomes
+
+| Tipo | Padrão | Exemplo |
+|---|---|---|
+| Projeto | kebab-case | `order-service` |
+| Pacote do componente | capacidade de negócio, singular, minúsculo | `order` |
+| Contrato do componente | `<Feature>Component` | `OrderComponent` |
+| Entrada e saída | `<Feature>Request`, `<Feature>Response` | `OrderRequest` |
+| Implementação | `<Feature>ComponentImpl` | `OrderComponentImpl` |
+| Regras de negócio | `<Feature>Service` | `OrderService` |
+| Persistência | `<Feature>Repository` | `OrderRepository` |
+| Consumo de eventos | `<Feature>Consumer` | `OrderConsumer` |
+| Códigos de erro | `<Feature>AppExceptionCode` | `OrderAppExceptionCode` |
+| Classe de teste | `<ClasseTestada>Test` | `OrderServiceTest` |
+| Método de teste | `dado[Contexto]_quando[Metodo]_deve[Resultado]` | `dadoPedidoInexistente_quandoBuscar_deveRetornarVazio` |
+| Provider de teste | `<Entidade>Provider` | `OrderProvider` |
+
+Outros nomes:
+
+- Nomes revelam intenção. Nada de abreviações nem nomes genéricos como `Manager`, `Helper`, `Utils` ou `Data`.
+- Booleanos começam com `is`, `has` ou `can`.
+- Métodos são verbos (`calculateTotal`), classes são substantivos (`OrderService`).
+
+## 5. SOLID
+
+**S: Responsabilidade única.** Cada classe tem um único motivo para mudar. `Service` concentra regras de negócio, `Repository` só persiste, `Consumer` só recebe a mensagem e delega. Mais de 5 dependências no construtor é sinal para dividir a classe.
+
+**O: Aberto/fechado.** Um novo comportamento entra como uma nova implementação de interface, e não como mais um `if`/`switch` sobre tipo. Aplicar só quando a variação já existe de fato, não por antecipação.
+
+**L: Substituição de Liskov.** Toda implementação cumpre o contrato da interface: nada de `UnsupportedOperationException`, nem de exigir mais ou entregar menos que o contrato. Preferir composição a herança.
+
+**I: Segregação de interfaces.** Interfaces pequenas, pensadas para quem as usa. `<Feature>Component` expõe só o que outros componentes realmente consomem.
+
+**D: Inversão de dependência.** Dependências chegam pelo construtor, nunca são criadas com `new` dentro da classe. Entre componentes, depender sempre do `api/`. Não criar interface para toda classe interna: só na fronteira do componente ou quando existe mais de uma implementação.
+
+## 6. Boas práticas
+
+Simplicidade:
+
+- KISS: a solução mais simples que atende a spec.
+- YAGNI: nada de código para cenários futuros que a spec não pede.
+- DRY com critério: extrair duplicação quando for a mesma regra. Duplicação que só é parecida pode ficar.
+
+Código:
+
+- Métodos curtos, com uma única responsabilidade.
+- Guard clauses no lugar de `if` aninhado.
+- `record` para `Request`, `Response` e objetos de valor. Campos `final` sempre que possível.
+- Não retornar `null`. Usar `Optional` em buscas que podem não encontrar, nunca como parâmetro ou campo.
+- Comentários explicam o porquê, não o quê.
+
+Spring:
+
+- Injeção por construtor (`final` + `@RequiredArgsConstructor` ou construtor explícito). Proibido `@Autowired` em campo.
+- `@Transactional` no `Service`.
+- Lombok só para boilerplate real (`@RequiredArgsConstructor`, `@Slf4j`). Não usar `@Data` em entidades JPA.
+
+Erros:
+
+- Nunca engolir exceções.
+- Não usar exceção para controle de fluxo.
+- Erros de negócio usam o `AppExceptionCode` do componente.
+- Logar a exceção uma vez só, no ponto em que ela é tratada, sem logar e relançar.
+
+Logs:
+
+- SLF4J com placeholders: `log.info("Order created: {}", orderId)`.
+- Nunca logar credenciais, tokens, chaves Pix ou dados pessoais.
+
+## 7. Testes
+
+| Suíte | Pasta | Escopo |
+|---|---|---|
+| Unitário | `src/test/` | Uma classe, dependências mockadas, sem Spring |
+| Integração | `src/test-integration/` | Banco, endpoints, clientes HTTP. Preferir slices (`@WebMvcTest`, `@DataJpaTest`, `@RestClientTest`) a `@SpringBootTest` |
+| Componente | `src/test-component/` | Fluxo ponta a ponta, persistência e eventos |
+| Compartilhado | `src/test-commons/` | Providers e fixtures |
+
+Padrões:
+
+- Corpo do teste em Given / When / Then.
+- `@ExtendWith(MockitoExtension.class)` quando houver mocks.
+- `assertThrows` para erros esperados.
+- Objeto com três ou mais atributos relevantes ganha um provider em `src/test-commons/`.
+- Cobrir happy path, erros e casos de borda de cada critério de aceitação.
+
+Proibido:
+
+- `ArgumentCaptor`
+- `lenient()`
+- Stubs sem uso
+- Estado compartilhado entre testes
+- `assertNotNull` como única validação

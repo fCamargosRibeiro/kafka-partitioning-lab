@@ -1,0 +1,100 @@
+# Tasks: padronização do código
+
+Spec: [spec.md](spec.md). Cada task é uma fatia pequena que vira um commit na branch `padronizacao-codigo`, sempre com autorização explícita. Ao fim de toda task, `gradlew.bat check` roda com Docker e passa, e os testes de componente aparecem executados, sem nenhum pulado.
+
+Referência antes de qualquer mudança (2026-12-12): `check --rerun-tasks` passou com 6 testes e 0 pulados. São eles `PartitioningExperimentIntegrationTest`, `PartitioningExperimentKip848IntegrationTest`, `EventGeneratorTest` (2 testes) e `PartitionOccupancyTest` (2 testes).
+
+## T1. Testes de caracterização do consumer
+
+Regras: R20, R16. Critério: CA6.
+
+- [ ] `groupProtocolConfigs()`. Com `classic`, retorna o `CooperativeStickyAssignor`. Com `consumer`, retorna só o protocolo. Com qualquer outro valor, lança `IllegalArgumentException`.
+- [ ] Despacho do handler. O evento OPEN vai para o processor de OPEN. Um status sem processor não chama nenhum processor e mesmo assim registra a métrica. O custo `0ms` não faz o handler dormir.
+- [ ] Cálculo do monitor de offsets a partir de offsets de fim, de início e commitados:
+  - lag por partição e lag total;
+  - partições vazias e total de eventos;
+  - estado `IDLE`, `RUNNING` ou `DRAINED`;
+  - drain registrado só depois do start, com lag 0 e pelo menos um evento;
+  - estabilização ignorada quando é anterior ao start;
+  - `stableDrain` limitado a no mínimo 0 e arredondado em 3 casas.
+- [ ] Os testes ficam em `consumer/src/test/`, sem Spring. Usam Mockito para `AdminClient`, `KafkaListenerEndpointRegistry` e `MeterRegistry` (`SimpleMeterRegistry`).
+- [ ] Todos passam no código atual, sem nenhuma mudança de produção.
+
+Observação: se o cálculo de `Arm` não puder ser testado sem mudar código de produção, a T1 cobre só o que já está acessível hoje. O restante é coberto na T7, primeiro com o teste falhando, antes de mover o código.
+
+## T2. Build em Kotlin DSL com convention plugin e suítes de teste
+
+Regras: R1–R5, R14. Critérios: CA1, CA2.
+
+- [ ] Criar `buildSrc/` com `partitioninglab.java-conventions.gradle.kts`. Ele concentra a toolchain 25, o `mavenCentral`, o JUnit Platform e as suítes `jvm-test-suite` (`test-integration` e `test-component`, cada uma com a sua pasta), e faz `check` depender delas.
+- [ ] Converter `settings.gradle`, o `build.gradle` da raiz e os dos 3 módulos para `.kts`, mantendo exatamente as mesmas dependências e versões.
+- [ ] Mover os dois testes de Testcontainers para `consumer/src/test-component/java`, com as asserções intactas.
+- [ ] Conferir que não sobrou nenhum `.gradle` em Groovy e que `check` executa a suíte `test-component`.
+
+## T3. Pacote único no event-contract
+
+Regras: R6. Critérios: CA3 e CA9 (parcial).
+
+- [ ] Mover `ServiceOrderEvent`, `ExperimentTopic`, `Topics`, `ServiceOrderType` e `StatusType` para `com.partitioninglab.serviceorder.api`.
+- [ ] Atualizar os imports nos outros módulos. Nenhum nome de tópico, chave ou valor de enum muda.
+
+## T4. ServiceOrderEventProvider no test-commons
+
+Regras: R15. Critério: CA8.
+
+- [ ] Aplicar `java-test-fixtures` no `event-contract`, apontando para `src/test-commons/java`.
+- [ ] Criar o `ServiceOrderEventProvider` com fábricas para os cenários que os testes já usam: aleatório com semente, por tipo e status, e com `producedAt`.
+- [ ] Fazer o `consumer` e o `load-producer` dependerem de `testFixtures(project(":event-contract"))` em todas as suítes.
+- [ ] Substituir pelo provider a construção direta de `ServiceOrderEvent` nos testes.
+
+## T5. Componente load no load-producer
+
+Regras: R9. Critério: CA3.
+
+- [ ] Mover `LoadRunner`, `EventGenerator`, `Distribution`, `PartitionHistogram`, `TopicResetter` e `LoadProperties` para `com.partitioninglab.loadproducer.load`, todos package-private.
+- [ ] `LoadProducerApplication` continua pública no pacote raiz.
+- [ ] Mover os testes do `load-producer` para o mesmo pacote.
+
+## T6. Componente serviceorder no consumer
+
+Regras: R7. Critérios: CA3 e CA4 (parcial).
+
+- [ ] Criar `com.partitioninglab.consumer.serviceorder` com:
+  - `ServiceOrderConsumer`, renomeado de `ServiceOrderEventListener`;
+  - `ServiceOrderService`, renomeado de `ServiceOrderEventHandler`;
+  - os processors e a interface `ServiceOrderProcessor`;
+  - as métricas de processamento, que hoje estão em `ExperimentMetrics`;
+  - a configuração do protocolo do consumer group.
+- [ ] Criar `serviceorder/api/ServiceOrderComponent` com a contagem de processados por braço e o `groupId` do braço, implementado por `ServiceOrderComponentImpl`.
+- [ ] Deixar tudo fora de `api/` package-private. O `experiment` passa a usar só `ServiceOrderComponent`.
+- [ ] Os ids dos listeners, os groups e os nomes e tags das métricas ficam iguais.
+
+## T7. Componente experiment: DrainMonitor, bean do AdminClient e Optional
+
+Regras: R8, R10–R13. Critérios: CA3–CA6.
+
+- [ ] Criar o bean do `AdminClient` com fechamento em 2 s na própria definição, e injetá-lo pelo construtor.
+- [ ] Extrair `Arm` e o `@Scheduled` para `DrainMonitor`, sem mudar o cálculo. Os testes da T1 passam sem alterar nenhuma asserção.
+- [ ] Trocar o retorno nulo por `Optional` em `settledSeconds` e em `AssignmentTracker.lastChange`. Os campos de `ArmStatusResponse` continuam podendo ser nulos.
+- [ ] Renomear `ArmStatus` para `experiment/api/ArmStatusResponse`. O JSON fica idêntico.
+- [ ] Deixar `ExperimentController`, `ExperimentService`, `DrainMonitor`, `AssignmentTracker` e a configuração package-private. Nenhuma classe pode ter mais de 5 dependências no construtor.
+
+## T8. Testes conforme o padrão
+
+Regras: R16–R19. Critério: CA7.
+
+- [ ] Renomear todos os métodos de teste para `dado…_quando…_deve…` e organizar o corpo em Given / When / Then.
+- [ ] Trocar o `ArgumentCaptor` por `verify(openProcessor, times(n)).handle(argThat(...OPEN))` mais `verify(openProcessor, times(n)).handle(any())`.
+- [ ] Trocar o `@Autowired` em campo por `@TestConstructor(autowireMode = ALL)` com construtor, também na subclasse KIP-848.
+- [ ] Remover o `System.out.printf` do `PartitionOccupancyTest`.
+- [ ] Confirmar com grep que não há `ArgumentCaptor`, `lenient(`, `@Autowired` em campo nem `System.out` nos testes.
+
+## T9. Documentação e verificação final
+
+Regras: R21, R22. Critérios: CA1, CA9, CA10.
+
+- [ ] Atualizar as seções Stack, Estrutura e Como rodar do README: arquivos `.kts`, `buildSrc`, pacotes por componente e as suítes `test` e `test-component`.
+- [ ] Criar a seção de exceções do projeto no `CODING_STANDARDS.md`: estrutura por módulo, módulo de contrato como `api/` e campos nulos de `ArmStatusResponse`.
+- [ ] Rodar `gradlew.bat check --rerun-tasks` com Docker e conferir 0 testes pulados.
+- [ ] Revisar o diff completo contra os invariantes da spec: tópicos, chaves, métricas, endpoints, propriedades e logs.
+- [ ] Conferir a seção "Pronto quando" do `AGENTS.md`.
