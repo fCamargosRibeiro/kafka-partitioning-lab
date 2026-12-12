@@ -25,9 +25,9 @@ Regras: R3–R5, R9, R11, R12. Critérios: CA3–CA5.
 
 Regras: R6–R8, R10, R11. Critério: CA6.
 
-- [ ] Teste: `TopicResetterTest`, com um `AdminClient` falso injetado no construtor, cobrindo três casos: apaga só os tópicos que existem, tenta criar de novo enquanto aparece `TopicExistsException`, e espera os líderes. Ele falha na compilação até o construtor receber o `AdminClient`.
-- [ ] Correção: bean `AdminClient` numa configuração package-private do componente `load`, sem fechamento automático do Spring. O `TopicResetter` recebe o cliente pelo construtor e o fecha no `@PreDestroy` em 2 s, sem mudar a lógica.
-- [ ] Smoke test do producer com broker inexistente: o contexto sobe, e o bean é criado e fechado sem erro.
+- [x] Teste: `TopicResetterTest`, com um `AdminClient` falso injetado no construtor, cobrindo três casos: apaga só os tópicos que existem, tenta criar de novo enquanto aparece `TopicExistsException`, e espera os líderes. Ele falha na compilação até o construtor receber o `AdminClient`. Vermelho na compilação. Ficaram 5 casos: os três previstos, mais criar sem apagar quando nenhum tópico existe e fechar o cliente em 2 s no `@PreDestroy`.
+- [x] Correção: bean `AdminClient` (`topicResetAdminClient`) no `LoadAdminConfig`, configuração package-private do componente `load`, sem fechamento automático do Spring. O `TopicResetter` recebe o cliente pelo construtor e o fecha no `@PreDestroy` em 2 s, sem mudar a lógica.
+- [x] Smoke test do producer com broker inexistente: o contexto sobe, e o bean é criado e fechado sem erro. Com `localhost:1`: o contexto subiu em 0,9 s com um único `AdminClient`, o reset falhou no `listTopics` como antes, e o cliente foi fechado logo no shutdown.
 
 ## Fechamento
 
