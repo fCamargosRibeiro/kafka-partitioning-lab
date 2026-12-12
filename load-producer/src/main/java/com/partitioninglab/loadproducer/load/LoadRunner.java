@@ -1,17 +1,11 @@
 package com.partitioninglab.loadproducer.load;
 
 import com.partitioninglab.serviceorder.api.ExperimentTopic;
-import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
-import com.partitioninglab.serviceorder.api.Topics;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 
 /**
  * Publica os MESMOS eventos em cada tópico alvo; só a chave e o particionador mudam. Assim a única variável
@@ -21,14 +15,17 @@ import java.util.concurrent.CompletableFuture;
 @Slf4j
 class LoadRunner implements CommandLineRunner {
 
-    private final ArmTemplates armTemplates;
+    private final PacedPublisher publisher;
+    private final KafkaEventSender sender;
     private final TopicResetter topicResetter;
     private final LoadProperties properties;
 
-    LoadRunner(ArmTemplates armTemplates,
-                      TopicResetter topicResetter,
-                      LoadProperties properties) {
-        this.armTemplates = armTemplates;
+    LoadRunner(PacedPublisher publisher,
+               KafkaEventSender sender,
+               TopicResetter topicResetter,
+               LoadProperties properties) {
+        this.publisher = publisher;
+        this.sender = sender;
         this.topicResetter = topicResetter;
         this.properties = properties;
     }
@@ -36,32 +33,26 @@ class LoadRunner implements CommandLineRunner {
     @Override
     public void run(String... args) throws Exception {
         List<ExperimentTopic> topics = properties.targetTopics();
-        log.info("Carga: {} eventos, distribuição {}, tópicos {}, semente {}",
-                properties.events(), properties.distribution(), topics, properties.seed());
+        log.info("Carga: {} eventos/s por tópico durante {}, distribuição {}, tópicos {}, semente {}",
+                properties.rate(), properties.duration(), properties.distribution(), topics, properties.seed());
 
         if (properties.resetTopics()) {
             topicResetter.reset(topics);
         }
-
-        Map<ExperimentTopic, PartitionHistogram> histograms = new EnumMap<>(ExperimentTopic.class);
-        topics.forEach(topic -> histograms.put(topic, new PartitionHistogram(Topics.PARTITIONS)));
+        if (properties.duration().isZero()) {
+            log.info("Duração 0s: nada a publicar");
+            return;
+        }
 
         EventGenerator generator = new EventGenerator(properties.distribution(), properties.seed());
-        List<CompletableFuture<?>> sends = new ArrayList<>(properties.events() * topics.size());
-        long start = System.nanoTime();
+        PublishSummary summary = publisher.publish(topics, generator, properties.rate(), properties.duration());
+        sender.flush();
 
-        for (int i = 0; i < properties.events(); i++) {
-            ServiceOrderEvent event = generator.next();
-            for (ExperimentTopic topic : topics) {
-                PartitionHistogram histogram = histograms.get(topic);
-                sends.add(armTemplates.templateFor(topic).send(topic.topicName(), topic.key(event), event)
-                        .thenAccept(result -> histogram.record(result.getRecordMetadata().partition())));
-            }
+        long maxDelayMs = summary.maxDelay().toMillis();
+        topics.forEach(topic -> log.info("{}: {}, maior atraso={} ms",
+                topic.topicName(), sender.histogramOf(topic).summary(), maxDelayMs));
+        if (sender.failedSends() > 0) {
+            throw new IllegalStateException("Envios com falha: " + sender.failedSends());
         }
-        armTemplates.flush();
-        CompletableFuture.allOf(sends.toArray(CompletableFuture[]::new)).join();
-
-        log.info("Publicados {} registros em {} ms", sends.size(), (System.nanoTime() - start) / 1_000_000);
-        histograms.forEach((topic, histogram) -> log.info("{}: {}", topic.topicName(), histogram.summary()));
     }
 }

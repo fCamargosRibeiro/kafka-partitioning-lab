@@ -23,16 +23,21 @@ Seam confirmado com o usuário: `ArmTemplates.templateFor(ExperimentTopic)`, em 
 - [x] Teste (vermelho): o producer do braço `round-robin` é configurado com `partitioner.class=RoundRobinPartitioner`, e o template padrão não tem particionador configurado. Falhou na compilação, porque o `ArmTemplates` não existia.
 - [x] Teste: o `RoundRobinPartitioner` aplicado a 10.000 eventos numa topologia de 100 partições, sem broker, põe 100 eventos em cada partição. O particionador é lido da configuração do template do round-robin. Passou de primeira, porque a configuração já tinha entrado no teste anterior.
 - [x] Implementação: um segundo `KafkaTemplate` para o round-robin, no `ArmTemplates`. O envio escolhe o template pela estratégia do braço, e a chave continua vindo do `ExperimentTopic`.
-- [x] `gradlew.bat check` com Docker: 39 testes, 0 falhas, 0 pulados. Os testes de componente do consumer vieram do cache da T1, porque o consumer não mudou.
+- [x] Correções da revisão: os dois `KafkaTemplate` viraram beans no `ArmTemplatesConfig`, para o Spring fechar o producer do round-robin no shutdown. O `ArmTemplatesConfigTest` (suíte de integração, com `ApplicationContextRunner` e sem broker) é o teste de regressão. O teste de componente passou a publicar o round-robin com o `RoundRobinPartitioner` e a exigir mais de 30 partições.
+- [x] `gradlew.bat check --rerun-tasks` com Docker: 40 testes, 0 falhas, 0 pulados, com os 2 testes de componente executados. T1 e T2 entraram num único commit (`8c07107`).
 
 ## T3. Producer por taxa e duração
 
 Regras: R6–R8, R10. Critério: CA3.
 
-- [ ] Teste (vermelho): com relógio controlado, `rate=10` e `duration=2s` geram 20 envios por tópico, nos instantes `i/rate`, com o mesmo evento em cada tópico.
-- [ ] Teste: um atraso no meio da rodada faz os eventos pendentes saírem em seguida, sem perda, e o maior atraso é registrado.
-- [ ] Teste: com `duration=0s`, nada é publicado. `rate <= 0` ou duração negativa falham no startup.
-- [ ] Implementação: o `--events` sai, e entram `--rate` e `--duration`. O histograma é atualizado no callback, sem guardar os futures. O log de fim tem publicados, ocupação e maior atraso por tópico.
+Seams confirmados com o usuário: `PacedPublisher.publish(topics, generator, rate, duration)`, com `Ticker` e `EventSender` falsos, e o construtor do `LoadProperties`. Os dois em testes unitários, sem Spring e sem broker. O `KafkaEventSender` (envio e histograma no callback) e o `SystemTicker` ficam cobertos pela rodada de fumaça e pelo teste de componente (T6).
+
+- [x] Teste (vermelho): com relógio controlado, `rate=10` e `duration=2s` geram 20 envios por tópico, nos instantes `i/rate`, com o mesmo evento em cada tópico. Falhou na compilação, porque o `PacedPublisher` não existia.
+- [x] Teste: um atraso no meio da rodada faz os eventos pendentes saírem em seguida, sem perda, e o maior atraso é registrado. Falhou na compilação, porque o resumo ainda não tinha o `maxDelay`.
+- [x] Teste: com `duration=0s`, nada é publicado. Passou de primeira, porque a conta de eventos já dava zero. `rate <= 0` ou duração negativa falham no construtor do `LoadProperties`, que o binding chama no startup. Falhou na compilação, porque o construtor ainda recebia `events`.
+- [x] Implementação: o `--events` sai, e entram `--rate` (padrão 100) e `--duration` (padrão `10m`). O histograma é atualizado no callback, sem guardar os futures, e uma falha de envio é contada e faz o producer terminar com erro. O log de fim tem publicados, ocupação e maior atraso por tópico.
+- [x] Fumaça contra o broker do `compose.yaml`, com `--rate=50 --duration=5s`: 250 eventos por tópico. O `round-robin` usou 100/100 partições (fator 1,20), o `by-type-status` 29/100 (6,80) e o `kafka-default` 4/100 (36,00). Maior atraso: 96 ms.
+- [x] `gradlew.bat check` com Docker: 47 testes, 0 falhas, 0 pulados. O script e o README ainda usam `--events` e serão atualizados nas tasks T7 e T10.
 
 ## T4. Latência pelo timestamp do Kafka, com histograma
 
