@@ -1,10 +1,9 @@
 package com.partitioninglab.consumer.experiment;
 
-import com.partitioninglab.contract.ExperimentTopic;
-import com.partitioninglab.contract.Topics;
+import com.partitioninglab.serviceorder.api.ExperimentTopic;
+import com.partitioninglab.serviceorder.api.Topics;
+import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.NewTopic;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.kafka.autoconfigure.DefaultKafkaConsumerFactoryCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.ContainerCustomizer;
@@ -14,8 +13,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 
 @Configuration
 @EnableScheduling
-@EnableConfigurationProperties(ExperimentProperties.class)
-public class KafkaExperimentConfig {
+class KafkaExperimentConfig {
 
     // Mesmo número de partições e mesma configuração nos dois tópicos
     @Bean
@@ -25,15 +23,15 @@ public class KafkaExperimentConfig {
                 new NewTopic(ExperimentTopic.BY_TYPE_STATUS.topicName(), Topics.PARTITIONS, Topics.REPLICATION_FACTOR));
     }
 
-    // Protocolo de consumer group (clássico ou KIP-848), igual para os dois braços
-    @Bean
-    public DefaultKafkaConsumerFactoryCustomizer groupProtocolCustomizer(ExperimentProperties properties) {
-        return consumerFactory -> consumerFactory.updateConfigs(properties.groupProtocolConfigs());
-    }
-
     @Bean
     public ContainerCustomizer<Object, Object, ConcurrentMessageListenerContainer<Object, Object>> assignmentTracking(
             AssignmentTracker tracker) {
         return container -> container.getContainerProperties().setConsumerRebalanceListener(tracker);
+    }
+
+    // Cliente do monitor de drain. Sem o close inferido pelo Spring: o DrainMonitor fecha, com timeout curto
+    @Bean(destroyMethod = "")
+    AdminClient drainAdminClient(KafkaAdmin kafkaAdmin) {
+        return AdminClient.create(kafkaAdmin.getConfigurationProperties());
     }
 }

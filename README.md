@@ -9,7 +9,7 @@ O domínio é o de um serviço de ordens de serviço. Cada evento tem um id, um 
 | `balanced` | id da ordem (UUID) | uma por evento | 100 de 100 |
 | `by-type-status` | `tipo:status` | 5 tipos × 6 status = 30 | **29 de 100** (duas chaves colidem) |
 
-As 29 partições não são estimativa: o `PartitionOccupancyTest` faz a mesma conta do partitioner do producer (murmur2 da chave, módulo 100). As outras 71 partições nunca recebem mensagem, e a thread de consumer que só fica com partições vazias passa o drain parada.
+As 29 partições não são estimativa: o `PartitionOccupancyTest` faz a mesma conta do partitioner do producer (murmur2 da chave, módulo 100) e garante que tipo+status nunca passa de 30 partições, e o load-producer imprime a ocupação real (`partições usadas=29/100`) a cada carga. As outras 71 partições nunca recebem mensagem, e a thread de consumer que só fica com partições vazias passa o drain parada.
 
 Do lado do consumer, os dois braços são iguais: mesma `concurrency`, `max.poll.records=100`, mesmo protocolo de consumer group, ack `BATCH` e o mesmo handler. O handler paga um custo simulado por mensagem (`PROCESSING_COST`, padrão 5 ms) e despacha o evento para o processor do status.
 
@@ -17,20 +17,25 @@ O experimento começou dentro do projeto [order-service](https://github.com/fCam
 
 ## Stack
 
-- Java 25, Gradle 9, Spring Boot 4.1, Spring Kafka 4.1
+- Java 25, Spring Boot 4.1, Spring Kafka 4.1
+- Gradle 9 com Kotlin DSL e um convention plugin em `buildSrc` (toolchain, repositórios e suítes de teste)
 - Apache Kafka 4.1 em modo KRaft (1 broker), protocolo de consumer group clássico ou KIP-848
 - Micrometer, Prometheus e Grafana, com dashboard provisionado
-- JUnit 5, AssertJ, Testcontainers (Kafka)
+- JUnit 6, Mockito, AssertJ, Testcontainers (Kafka)
 
 ## Estrutura
 
 ```text
 kafka-partitioning-lab/
-├── event-contract/   # ServiceOrderEvent, tópicos e as duas estratégias de chave (ExperimentTopic)
-├── load-producer/    # CLI: recria os tópicos, publica a carga nos dois e imprime a ocupação das partições
-├── consumer/         # dois @KafkaListener (sobem parados), POST /experiment/start, monitor de drain, métricas
+├── buildSrc/         # convention plugin do Gradle: toolchain, repositórios e suítes de teste
+├── event-contract/   # contrato (pacote serviceorder.api): ServiceOrderEvent, tópicos e as duas estratégias de chave
+│                     #   src/test-commons: ServiceOrderEventProvider, compartilhado pelos testes dos outros módulos
+├── load-producer/    # CLI (componente load): recria os tópicos, publica a carga nos dois e imprime a ocupação das partições
+├── consumer/         # componentes serviceorder (dois @KafkaListener que sobem parados, processors, métricas)
+│                     #   e experiment (POST /experiment/start, monitor de drain); um usa o outro só pelo api/
 ├── observability/    # Prometheus e Grafana
 ├── scripts/          # run-scenario.sh: uma rodada completa, de ponta a ponta
+├── specs/            # specs e tasks de cada mudança (Spec-Driven Development, ver AGENTS.md)
 ├── docs/             # resultados de cada rodada, CSV consolidado, evidências de log, linha do tempo
 └── compose.yaml      # Kafka, Prometheus, Grafana
 ```
@@ -86,8 +91,12 @@ docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-se
 ## Testes
 
 ```bash
-./gradlew test   # unitários do producer e, com Docker, integração com Kafka (Testcontainers) nos dois protocolos
+./gradlew check           # todas as suítes de todos os módulos
+./gradlew test            # só os unitários (src/test): sem Spring nem Docker
+./gradlew testComponent   # componente (src/test-component): fluxo ponta a ponta com Kafka no Testcontainers, nos dois protocolos
 ```
+
+Os testes de componente precisam de Docker. Sem Docker eles são pulados, e o `check` passa sem tê-los executado. No Windows, use `gradlew.bat`.
 
 ## Cenários
 

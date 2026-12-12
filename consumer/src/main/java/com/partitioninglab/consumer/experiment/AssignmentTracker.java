@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -14,7 +15,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Depois do drain, a diferença entre esse instante e o start é o tempo que o group levou para estabilizar.
  */
 @Component
-public class AssignmentTracker implements ConsumerRebalanceListener {
+class AssignmentTracker implements ConsumerRebalanceListener {
 
     private final Map<String, Instant> lastChange = new ConcurrentHashMap<>();
 
@@ -39,7 +40,7 @@ public class AssignmentTracker implements ConsumerRebalanceListener {
         partitions.forEach(tp -> lastChange.put(tp.topic(), now));
     }
 
-    public Instant lastChange(String topic) {
-        return lastChange.get(topic);
+    Optional<Instant> lastChange(String topic) {
+        return Optional.ofNullable(lastChange.get(topic));
     }
 }
