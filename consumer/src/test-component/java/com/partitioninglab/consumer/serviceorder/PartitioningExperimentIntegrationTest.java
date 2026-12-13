@@ -9,6 +9,7 @@ import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.RoundRobinPartitioner;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -26,12 +27,15 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.greaterThan;
+import static org.hamcrest.Matchers.notNullValue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.times;
@@ -44,7 +48,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Corretude do fluxo (não é o benchmark): os eventos chegam aos três tópicos, a chave tipo+status
  * ocupa no máximo 30 partições, o round-robin (publicado com o {@code RoundRobinPartitioner}, como no load-producer)
- * espalha os eventos por mais partições, os três braços drenam e o evento OPEN chega ao processor de OPEN.
+ * espalha os eventos por mais partições, os três braços drenam com percentis de latência e pico de fila no status,
+ * e o evento OPEN chega ao processor de OPEN.
  * O experimento é ligado e acompanhado pelos endpoints públicos, como no script dos cenários.
  * Precisa de Docker; sem Docker o teste é pulado.
  */
@@ -86,7 +91,9 @@ class PartitioningExperimentIntegrationTest {
         roundRobinTemplate.destroy();
     }
 
+    // R30: limita só o método (sem a subida do container e do contexto); o tempo total por protocolo é medido na T6
     @Test
+    @Timeout(value = 2, unit = TimeUnit.MINUTES)
     void dadoMesmosEventosNosTresBracos_quandoIniciarOExperimento_deveDrenarTudoComPoucasParticoesPorTipoStatus() throws Exception {
         // Given
         Map<ExperimentTopic, Set<Integer>> partitions = new EnumMap<>(ExperimentTopic.class);
@@ -122,7 +129,13 @@ class PartitioningExperimentIntegrationTest {
                         .andExpect(jsonPath("$[*].group", containsInAnyOrder("round-robin", "by-type-status", "kafka-default")))
                         .andExpect(jsonPath("$[*].state", everyItem(equalTo("DRAINED"))))
                         .andExpect(jsonPath("$[*].processed", everyItem(equalTo(EVENTS))))
-                        .andExpect(jsonPath("$[*].totalLag", everyItem(equalTo(0)))));
+                        .andExpect(jsonPath("$[*].totalLag", everyItem(equalTo(0))))
+                        .andExpect(jsonPath("$[*].latencyP50Ms", everyItem(notNullValue())))
+                        .andExpect(jsonPath("$[*].latencyP95Ms", everyItem(notNullValue())))
+                        .andExpect(jsonPath("$[*].latencyP99Ms", everyItem(notNullValue())))
+                        .andExpect(jsonPath("$[*].latencyMaxMs", everyItem(notNullValue())))
+                        // Os eventos já estão nos tópicos no start: o monitor vê a fila antes de ela ser drenada
+                        .andExpect(jsonPath("$[*].maxPartitionLagPeak", everyItem(greaterThan(0)))));
 
         // Cada evento OPEN passa uma vez em cada braço, e o processor de OPEN só recebe eventos OPEN
         int expectedOpenCalls = openEvents * ExperimentTopic.values().length;

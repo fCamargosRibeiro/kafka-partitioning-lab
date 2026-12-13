@@ -36,6 +36,17 @@ class LoadPropertiesTest {
     }
 
     @Test
+    void dadoDuracaoVazia_quandoCriarPropriedades_deveFalharDizendoOValorAceito() {
+        // Given: --duration= (vazio) chega ao construtor como null
+        // When
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> propertiesWith(100, null));
+
+        // Then
+        assertThat(error).hasMessage("--duration é obrigatória (por exemplo 10m; 0s só recria os tópicos)");
+    }
+
+    @Test
     void dadoDuracaoZero_quandoCriarPropriedades_deveAceitar() {
         // Given / When
         LoadProperties properties = propertiesWith(1, Duration.ZERO);

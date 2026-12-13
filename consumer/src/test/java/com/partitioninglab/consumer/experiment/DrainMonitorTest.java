@@ -283,6 +283,22 @@ class DrainMonitorTest {
     }
 
     @Test
+    void dadoStartDuranteUmaLeituraComLagZerado_quandoALeituraTerminar_naoDeveMarcarDrainNaNovaRodada() {
+        // Given: os commits já estão no fim (consumer reiniciado sem recriar o tópico) e o start chega no meio da leitura
+        partition(0, 0, 10);
+        commit(0, 10);
+        whileReadingCommits = () -> drainMonitor.markStarted(ExperimentTopic.ROUND_ROBIN, Instant.now());
+
+        // When
+        drainMonitor.monitor();
+
+        // Then
+        ArmStatusResponse status = roundRobinStatus();
+        assertThat(status.state()).isEqualTo("RUNNING");
+        assertThat(status.drainSeconds()).isNull();
+    }
+
+    @Test
     void dadoBracoIniciado_quandoMarcarOStart_deveZerarALatenciaDoBraco() {
         // Given / When
         drainMonitor.markStarted(ExperimentTopic.ROUND_ROBIN, Instant.now());

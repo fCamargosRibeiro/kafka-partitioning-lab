@@ -28,6 +28,10 @@ record LoadProperties(int rate,
             throw new IllegalArgumentException(
                     "--rate deve ser maior que zero (eventos por segundo em cada tópico): " + rate);
         }
+        // --duration= (vazio) chega como null
+        if (duration == null) {
+            throw new IllegalArgumentException("--duration é obrigatória (por exemplo 10m; 0s só recria os tópicos)");
+        }
         if (duration.isNegative()) {
             throw new IllegalArgumentException(
                     "--duration não pode ser negativa (0s só recria os tópicos): " + duration);

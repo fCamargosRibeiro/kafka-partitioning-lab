@@ -72,7 +72,16 @@ Seams confirmados com o usuário: `LatencyRecorder` (percentis e máximo) e `Dra
 
 Regras: R30. Critério: CA8.
 
-- [ ] Os dois testes de componente publicam no máximo 300 eventos por tópico, com custo `0ms`, e verificam, por braço: tudo processado, percentis preenchidos e `maxPartitionLagPeak` > 0. Cada teste termina em até 2 min.
+Seam: o teste de componente, o mesmo confirmado na T1.
+
+- [x] Os dois testes de componente publicam no máximo 300 eventos por tópico, com custo `0ms`, e verificam, por braço: tudo processado, percentis preenchidos e `maxPartitionLagPeak` > 0. O `@Timeout` de 2 min limita só o método de teste, sem a subida do container e do contexto Spring; o limite de 2 min por protocolo do R30 é conferido pelo tempo total medido abaixo. As verificações passaram de primeira, porque o comportamento entrou na T5.
+- [x] Duas execuções seguidas dos testes de componente, com Docker: 9,6 s e 10,9 s no clássico, 24,9 s nas duas no KIP-848.
+- [x] `gradlew.bat check` com Docker: 67 testes, 0 falhas, 0 pulados.
+- [x] Correções do code review (2026-12-13, segunda rodada), cada uma com teste de regressão que falhou antes:
+  - `drainSeconds` gravado por uma leitura anterior ao start: o drain usava o campo `startedAt` relido, e não o capturado antes da leitura. Pico e drain passam a ser atualizados juntos no `updateRun`, sob o lock do `markStarted`, só se o start ainda for o mesmo. Falhou com commits já no fim e um start no meio da leitura (`DRAINED` em vez de `RUNNING`).
+  - `--duration=` vazio derrubava o startup com `NullPointerException` no construtor do `LoadProperties`. Agora falha com `IllegalArgumentException` e mensagem dizendo o valor aceito. Falhou com o NPE.
+  - O comentário do `@Timeout` e esta task deixavam de dizer que ele não cobre a subida do container e do contexto.
+  - Apontado, mas não alterado: um pico 0 intermitente no teste de componente com o monitor a 500 ms. O teste já usa `experiment.monitor.interval=200ms`.
 
 ## T7. Script da rodada contínua
 

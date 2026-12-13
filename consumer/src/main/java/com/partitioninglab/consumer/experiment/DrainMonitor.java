@@ -127,7 +127,7 @@ class DrainMonitor {
                     .tag("group", topic.arm()).strongReference(true).register(registry);
         }
 
-        // Sincronizado com a atualização do pico: uma leitura em andamento não grava o lag de antes do start
+        // Sincronizado com a atualização do pico e do drain: uma leitura em andamento não grava o lag de antes do start
         synchronized void markStarted(Instant now) {
             startedAt = now;
             drainSeconds = null;
@@ -167,18 +167,19 @@ class DrainMonitor {
             totalLag = lagSum;
             totalEvents = eventSum;
             emptyPartitions = empty;
-            // A maior fila que uma partição chegou a ter na rodada; o maxPartitionLag é só a última leitura
-            updatePeak(started, maxLag);
-
-            if (startedAt != null && drainSeconds == null && eventSum > 0 && lagSum == 0) {
-                drainSeconds = Duration.between(startedAt, Instant.now()).toMillis() / 1000.0;
-                log.info("Braço {} drenou {} eventos em {} s", topic.arm(), eventSum, drainSeconds);
-            }
+            // Pico e drain só valem se a leitura inteira for do start atual
+            updateRun(started, maxLag, lagSum, eventSum);
         }
 
-        private synchronized void updatePeak(Instant started, long maxLag) {
-            if (started != null && started.equals(startedAt)) {
-                maxPartitionLagPeak = Math.max(maxPartitionLagPeak, maxLag);
+        private synchronized void updateRun(Instant started, long maxLag, long lagSum, long eventSum) {
+            if (started == null || !started.equals(startedAt)) {
+                return;
+            }
+            // A maior fila que uma partição chegou a ter na rodada; o maxPartitionLag é só a última leitura
+            maxPartitionLagPeak = Math.max(maxPartitionLagPeak, maxLag);
+            if (drainSeconds == null && eventSum > 0 && lagSum == 0) {
+                drainSeconds = Duration.between(started, Instant.now()).toMillis() / 1000.0;
+                log.info("Braço {} drenou {} eventos em {} s", topic.arm(), eventSum, drainSeconds);
             }
         }
 
