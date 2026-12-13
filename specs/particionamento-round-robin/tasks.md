@@ -132,8 +132,9 @@ Seam: o gerador executado sobre a pasta de exemplo `scripts/testdata/comparativo
 
 Regras: R31. Critério: CA11.
 
-- [ ] Rodada `RATE=100 DURATION=10m scripts/run-scenario.sh 100 uniform`, gravada em `docs/results/round-robin-continuo/100-uniform/`, com o comparativo.
-- [ ] README com os três braços, a hipótese, `all`, `RATE`/`DURATION`, a regra de uma thread por partição, o comparativo, os campos novos do status e o resultado medido.
+- [x] Rodada `RATE=100 DURATION=10m scripts/run-scenario.sh 100 uniform` (2026-12-13), gravada em `docs/results/round-robin-continuo/100-uniform/`, com o comparativo. O producer terminou sem erro (60.000 eventos por tópico, maior atraso de 169 ms), e os três braços zeraram o lag dentro do limite, sem `TIMEOUT`. Resultado: P99 de 531 ms no `round-robin`, 181,2 s no `kafka-default` e 1.253,4 s no `by-type-status`. Maior fila numa partição: 1, 668 e 2.975. Lag zerado 1 s, 131 s e 1.476 s depois da produção.
+- [x] README reescrito no topo: hipótese, os três braços, uma thread por partição, carga abaixo da capacidade, o resultado com a tabela, o GIF e a leitura (hipótese confirmada), `RATE`/`DURATION`, `all`, os arquivos da rodada, o comparativo, os campos novos do status e os testes em bash. A bateria `balanced` x `by-type-status` virou a seção "Bateria anterior", com o texto e os números intactos e o aviso de que os comandos dela não existem mais. O `docs/README.md` ganhou a pasta `round-robin-continuo`.
+- [x] Correção encontrada na rodada (T9): os eventos por thread saíam sem separador de milhar (`0–4073`), ao contrário das outras linhas da tabela. O teste de regressão no `comparativo-test.sh` usa totais acima de mil e falhou antes da correção. O comparativo da rodada foi gerado de novo, e a tabela do README foi atualizada.
 
 ## Fechamento
 

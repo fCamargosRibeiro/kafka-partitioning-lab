@@ -1,26 +1,60 @@
 # kafka-partitioning-lab
 
-Experimento com Kafka: **com a mesma configuração de consumer, quanto custa particionar por uma chave de baixa cardinalidade?**
+Experimento com Kafka: **com processamento lento e fluxo contínuo, quanto a estratégia de particionamento pesa na latência?**
 
-O domínio é o de um serviço de ordens de serviço. Cada evento tem um id, um tipo (5 valores) e um status (6 valores). Dois tópicos idênticos, `service-orders.balanced` e `service-orders.by-type-status`, cada um com 100 partições e seu próprio consumer group, recebem **os mesmos eventos**. Só a chave muda:
+A hipótese veio de um caso real num sistema de Pix. Cada mensagem levava cerca de 500 ms para ser processada e o fluxo era alto. Quando várias mensagens seguidas caem na mesma partição, elas formam fila, e a última espera muito mais que a média. Trocar para round-robin espalha as mensagens, acaba com a fila e derruba a latência da cauda.
 
-| Braço | Chave | Chaves distintas | Partições ocupadas |
+O domínio é o de um serviço de ordens de serviço. Cada evento tem um id, um tipo (5 valores) e um status (6 valores). Três tópicos idênticos, cada um com 100 partições e o seu próprio consumer group, recebem **os mesmos eventos, no mesmo instante**. Só o jeito de escolher a partição muda:
+
+| Braço | Como o producer envia | O que mostra |
+|---|---|---|
+| `round-robin` | sem chave, com o `RoundRobinPartitioner` | uma mensagem por partição, em rodízio: a fila mais curta possível |
+| `kafka-default` | sem chave e sem particionador configurado (sticky uniforme, KIP-794) | o que acontece quando ninguém pensa em particionamento: o sticky fica numa partição até fechar um lote, e as mensagens chegam em rajadas na mesma partição |
+| `by-type-status` | chave `tipo:status` (hash da chave) | 30 chaves ocupam no máximo 29 das 100 partições (duas chaves colidem), e as outras 71 nunca recebem mensagem |
+
+A carga é contínua: o producer publica a uma taxa fixa (`RATE`, padrão 100 eventos/s por tópico) durante um tempo fixo (`DURATION`, padrão 10 min), com o consumer já ligado. Para cada mensagem, o consumer mede o tempo entre o timestamp do registro no Kafka e o fim do processamento.
+
+Duas condições fazem o efeito aparecer:
+
+- **Uma thread por partição.** Cada braço roda com `CONCURRENCY=100`, como no Pix, que tinha muitos pods. Com 10 threads para 100 partições, cada thread junta as filas de 10 partições e o efeito some na média.
+- **Carga abaixo da capacidade.** Com 500 ms por mensagem, cada thread processa 2 mensagens/s, e um braço com 100 threads processa até 200/s. A taxa de 100/s ocupa 50% da capacidade. Nessa carga, só a distribuição explica uma fila longa. O `by-type-status`, com 29 partições, processa no máximo 58/s, e nele o lag cresce durante toda a rodada.
+
+O experimento começou dentro do projeto [order-service](https://github.com/fCamargosRibeiro/order-service) (PR #1), comparando um braço com chave de alta cardinalidade (`balanced`) e o `by-type-status` num drain com pré-carga. Essa bateria está em [Bateria anterior](#bateria-anterior-drain-com-pré-carga-balanced-x-by-type-status), com os resultados guardados em `docs/results/`.
+
+## Resultado: produção contínua
+
+Uma rodada de 10 min a 100 eventos/s por tópico (60 mil eventos em cada um), 100 threads por braço, 500 ms por mensagem, distribuição uniforme e protocolo clássico. Os arquivos estão em [`docs/results/round-robin-continuo/100-uniform/`](docs/results/round-robin-continuo/100-uniform/).
+
+| | round-robin | by-type-status | kafka-default |
 |---|---|---|---|
-| `balanced` | id da ordem (UUID) | uma por evento | 100 de 100 |
-| `by-type-status` | `tipo:status` | 5 tipos × 6 status = 30 | **29 de 100** (duas chaves colidem) |
+| Partições usadas | 100/100 | 29/100 | 100/100 |
+| Fator máx/média | 1,00 | 6,79 | 2,00 |
+| Eventos por thread (mín–máx) | 600–600 | 0–4.073 | 148–1.198 |
+| Maior fila numa partição | 1 | 2.975 | 668 |
+| Latência P50 | 515 ms | 220,2 s | 29,4 s |
+| Latência P95 | 527 ms | 436,2 s | 101,9 s |
+| Latência P99 | 531 ms | 1.253,4 s | 181,2 s |
+| Latência máxima | 663 ms | 1.474,8 s | 293,8 s |
+| Tempo para zerar o lag depois da produção | 1 s | 1.476 s | 131 s |
 
-As 29 partições não são estimativa: o `PartitionOccupancyTest` faz a mesma conta do partitioner do producer (murmur2 da chave, módulo 100) e garante que tipo+status nunca passa de 30 partições, e o load-producer imprime a ocupação real (`partições usadas=29/100`) a cada carga. As outras 71 partições nunca recebem mensagem, e a thread de consumer que só fica com partições vazias passa o drain parada.
+![Lag total por braço ao longo da rodada](docs/results/round-robin-continuo/100-uniform/comparativo.gif)
 
-Do lado do consumer, os dois braços são iguais: mesma `concurrency`, `max.poll.records=100`, mesmo protocolo de consumer group, ack `BATCH` e o mesmo handler. O handler paga um custo simulado por mensagem (`PROCESSING_COST`, padrão 5 ms) e despacha o evento para o processor do status.
+**A hipótese se confirmou.** Com os mesmos eventos, a mesma taxa e o mesmo consumer:
 
-O experimento começou dentro do projeto [order-service](https://github.com/fCamargosRibeiro/order-service) (PR #1) e foi extraído para este repositório. Os resultados das baterias principais foram medidos lá; a seção [Validação no lab](#validação-no-lab) confirma que este projeto reproduz os mesmos números.
+- **`round-robin`: nenhuma fila.** Cada partição recebeu exatamente 600 eventos, e a maior fila numa partição foi de 1 mensagem. A latência é o próprio custo de processamento: P99 de 531 ms para 500 ms de custo. O lag zerou 1 s depois do fim da produção.
+- **`kafka-default`: fila em rajadas, mesmo usando as 100 partições.** O sticky manda um lote inteiro para a mesma partição. A partição mais cheia recebeu 1.198 eventos em 600 s, o que dá 2 por segundo, exatamente a capacidade de uma thread. Nas rajadas, uma partição chegou a ter 668 mensagens na fila. O P50 já é de 29 s, e o P99 de 181 s, **cerca de 340 vezes o do round-robin**.
+- **`by-type-status`: o teto de paralelismo vira backlog.** Com 29 partições ocupadas, o braço processa no máximo 58 de 100 eventos/s, e o lag cresceu a rodada inteira, até ~27 mil mensagens. A partição com duas chaves recebeu 4.073 eventos, ou 2.036 s de trabalho para uma única thread. Depois que as outras partições esvaziam, só ela segura o lag, que é a cauda longa do gráfico depois dos 17 min. O lag levou 24,6 min para zerar depois da produção, e a mensagem mais atrasada esperou 24,6 min.
+
+O fator máx/média explica a ordem dos três braços: 1,00 no round-robin, 2,00 no kafka-default e 6,79 no by-type-status. Com uma thread por partição, quem define a latência da cauda é a partição mais cheia, e não a média.
+
+Uma ressalva sobre o `kafka-default`: a distribuição do sticky depende da taxa. Numa rodada curta a 20 eventos/s, ele ocupou só 9 das 100 partições (fator 12,67), porque cada lote demora mais para fechar. A 100 eventos/s, passou a usar as 100. Os números são de uma rodada, numa máquina só, e servem para comparar os braços, não como benchmark absoluto.
 
 ## Stack
 
 - Java 25, Spring Boot 4.1, Spring Kafka 4.1
 - Gradle 9 com Kotlin DSL e um convention plugin em `buildSrc` (toolchain, repositórios e suítes de teste)
 - Apache Kafka 4.1 em modo KRaft (1 broker), protocolo de consumer group clássico ou KIP-848
-- Micrometer, Prometheus e Grafana, com dashboard provisionado
+- Micrometer (timer com histograma), HdrHistogram (percentis do status), Prometheus e Grafana, com dashboard provisionado
 - JUnit 6, Mockito, AssertJ, Testcontainers (Kafka)
 
 ## Estrutura
@@ -28,66 +62,89 @@ O experimento começou dentro do projeto [order-service](https://github.com/fCam
 ```text
 kafka-partitioning-lab/
 ├── buildSrc/         # convention plugin do Gradle: toolchain, repositórios e suítes de teste
-├── event-contract/   # contrato (pacote serviceorder.api): ServiceOrderEvent, tópicos e as duas estratégias de chave
+├── event-contract/   # contrato (pacote serviceorder.api): ServiceOrderEvent, tópicos e a estratégia de cada braço
 │                     #   src/test-commons: ServiceOrderEventProvider, compartilhado pelos testes dos outros módulos
-├── load-producer/    # CLI (componente load): recria os tópicos, publica a carga nos dois e imprime a ocupação das partições
-├── consumer/         # componentes serviceorder (dois @KafkaListener que sobem parados, processors, métricas)
-│                     #   e experiment (POST /experiment/start, monitor de drain); um usa o outro só pelo api/
+├── load-producer/    # CLI (componente load): recria os tópicos e publica a carga contínua nos três, por taxa e duração
+├── consumer/         # componentes serviceorder (três @KafkaListener que sobem parados, processors, métricas, latência)
+│                     #   e experiment (POST /experiment/start, status, monitor de lag); um usa o outro só pelo api/
 ├── observability/    # Prometheus e Grafana
-├── scripts/          # run-scenario.sh: uma rodada completa, de ponta a ponta
+├── scripts/          # run-scenario.sh (uma rodada de ponta a ponta), Comparativo.java (tabela e GIF) e os testes deles
 ├── specs/            # specs e tasks de cada mudança (Spec-Driven Development, ver AGENTS.md)
 ├── docs/             # resultados de cada rodada, CSV consolidado, evidências de log, linha do tempo
 └── compose.yaml      # Kafka, Prometheus, Grafana
 ```
 
-No consumer, `POST /experiment/start` liga os listeners e marca o instante zero. Um monitor lê os offsets pelo AdminClient a cada 500 ms e registra o tempo até o lag do group zerar. Um rebalance listener registra a última mudança de atribuição de partições, que é o tempo de estabilização do group.
+No consumer, `POST /experiment/start` liga os listeners e marca o instante zero. Um monitor lê os offsets pelo AdminClient a cada 500 ms e guarda o lag de cada braço e o maior lag que uma única partição chegou a ter. A latência de cada mensagem vai para um timer com histograma (Prometheus) e para um HdrHistogram por braço, que dá os percentis do status.
 
 ## Como rodar
 
 Pré-requisitos: Docker. O JDK 25 é baixado pelo Gradle (toolchain) se não estiver instalado.
 
+Uma rodada inteira com o script, que grava o resultado em `docs/results/` e os logs em `docs/logs/`:
+
 ```bash
 docker compose up -d
-
-# 1. Pré-carga, com o consumer parado. Recria os tópicos, então cada rodada começa do zero.
-./gradlew :load-producer:bootRun --args="--events=100000 --distribution=uniform"
-
-# 2. Consumer (os listeners sobem parados)
-CONCURRENCY=10 PROCESSING_COST=5ms ./gradlew :consumer:bootRun
-
-# 3. Liga os dois braços ao mesmo tempo e acompanha
-curl -X POST "localhost:8080/experiment/start?group=both"
-curl -s localhost:8080/experiment/status
+RATE=100 DURATION=10m scripts/run-scenario.sh 100 uniform     # a rodada do resultado acima (~35 min no total)
+java scripts/Comparativo.java docs/results/round-robin-continuo/100-uniform   # comparativo.md e comparativo.gif
 ```
 
-O `group` aceita `balanced`, `by-type-status` ou `both` (padrão). Com outro valor, a resposta é `400` com corpo `application/problem+json` (RFC 9457), cujo `detail` lista os valores aceitos, e nenhum listener é ligado.
+O script gera os jars, espera os groups ficarem vazios, recria os tópicos, sobe o consumer e faz o start com `group=all`. Depois ele espera as 300 partições terem dono e ficarem estáveis por 10 s, roda o producer e espera o lag dos três braços zerar, até `DURATION` + 30 min. Por fim, coleta os resultados e encerra o consumer de forma graciosa.
 
-Ou uma rodada inteira com o script, que grava o resultado em `docs/results/` e os logs em `docs/logs/`:
+Variáveis do script:
+- `RATE` (padrão 100): eventos por segundo em cada tópico.
+- `DURATION` (padrão `10m`): tempo de produção, com número e uma unidade (`30s`, `10m`, `1h`).
+- `PROCESSING_COST` (padrão `500ms` no script).
+- `GROUP_PROTOCOL` (`classic` ou `consumer`) e `BATTERY` (nome da pasta; padrão `round-robin-continuo`, com o sufixo do protocolo fora do clássico).
+- Argumentos: `<threads>` (a rodada da spec usa 100) e `<uniform|skewed>`. O terceiro argumento, da segunda instância, não faz parte desta bateria e é recusado.
+
+Arquivos de cada rodada, em `docs/results/<bateria>/<threads>-<distribuição>/`:
+- `producer.txt`: membros nos groups antes da rodada, tempo até a atribuição estabilizar, ocupação de partições de cada tópico, o instante do fim da produção e, se houver, `TIMEOUT`.
+- `lag.csv`: a cada 5 s, `segundos,braco,totalLag,maxPartitionLag`, contando do início da produção.
+- `tailSeconds.txt`: `braço segundos` entre o fim da produção e o lag zerar. Um braço que não zerou no limite fica de fora.
+- `status.json`: resposta do `GET /experiment/status` ao fim da rodada.
+- `threads.txt`: mensagens processadas por thread de consumer, no formato `instância thread total`.
+- `comparativo.md` e `comparativo.gif`: gerados pelo `Comparativo.java`. No comparativo, um braço sem eventos aparece com "—" nos percentis, e um braço que estourou o limite aparece com "> limite".
+
+Também dá para rodar as partes à mão:
 
 ```bash
-scripts/run-scenario.sh 10 uniform                                   # protocolo clássico
-GROUP_PROTOCOL=consumer BATTERY=kip848 scripts/run-scenario.sh 50 skewed   # KIP-848
-scripts/run-scenario.sh 10 uniform 20                                # rebalance: 2ª instância em t+20 s
+# 1. Consumer (os listeners sobem parados)
+CONCURRENCY=100 PROCESSING_COST=500ms ./gradlew :consumer:bootRun
+
+# 2. Liga os três braços e acompanha
+curl -X POST "localhost:8080/experiment/start?group=all"
+curl -s localhost:8080/experiment/status
+
+# 3. Carga contínua (recria os tópicos antes; use --reset-topics=false com o consumer já ligado)
+./gradlew :load-producer:bootRun --args="--rate=100 --duration=10m --reset-topics=false"
 ```
 
-Acompanhe pelo dashboard em http://localhost:3000/d/partitioning-experiment: tempo de drain, partições vazias, lag total e por partição, throughput por braço e **por thread**, e mensagens processadas por partição.
+O `group` aceita `round-robin`, `by-type-status`, `kafka-default` ou `all` (padrão). Com outro valor, a resposta é `400` com corpo `application/problem+json` (RFC 9457), cujo `detail` lista os valores aceitos, e nenhum listener é ligado.
 
-Parâmetros do producer: `--events` (padrão 100000), `--distribution=uniform|skewed`, `--target=both|balanced|by-type-status`, `--reset-topics` (padrão `true`) e `--seed` (padrão 42). A distribuição `skewed` sorteia 60% `OPEN`, 20% `PROCESSING` e 5% para cada um dos outros status. O tipo é sempre uniforme.
+O `/experiment/status` traz, por braço: `group`, `topic`, `groupProtocol`, `state`, `startedAt`, `drainSeconds`, `assignmentSettledSeconds`, `stableDrainSeconds`, `totalLag`, `totalEvents`, `emptyPartitions`, `maxPartitionLag` e `processed`, e os campos desta bateria:
+- `latencyP50Ms`, `latencyP95Ms`, `latencyP99Ms` e `latencyMaxMs`: do timestamp do registro no Kafka ao fim do processamento, em todas as mensagens desde o start do braço, com erro relativo de até 1%. Ficam `null` antes da primeira mensagem processada.
+- `maxPartitionLagPeak`: o maior `maxPartitionLag` visto desde o start, ou seja, a maior fila que uma única partição chegou a ter.
+
+Com produção contínua, o lag pode zerar no meio da rodada, e então o `state` vira `DRAINED` e o `drainSeconds` é preenchido cedo. Nesta bateria, quem marca o fim da rodada é o script, e não esses campos.
+
+Acompanhe pelo dashboard em http://localhost:3000/d/partitioning-experiment: lag total e por partição, throughput por braço e por thread, mensagens processadas por partição e P50/P95/P99 de latência por braço.
+
+Parâmetros do producer: `--rate` (padrão 100, eventos por segundo em cada tópico), `--duration` (padrão `10m`; `0s` só recria os tópicos), `--distribution=uniform|skewed`, `--target=all|round-robin|by-type-status|kafka-default` (padrão `all`), `--reset-topics` (padrão `true`) e `--seed` (padrão 42). A distribuição `skewed` sorteia 60% `OPEN`, 20% `PROCESSING` e 5% para cada um dos outros status. O tipo é sempre uniforme. No fim, o log traz por tópico os eventos publicados, a ocupação das partições e o maior atraso do envio em relação ao agendado.
 
 Parâmetros do consumer:
-- `CONCURRENCY` (padrão 10).
-- `PROCESSING_COST` (padrão `5ms`).
+- `CONCURRENCY` (padrão 10; o script passa o primeiro argumento).
+- `PROCESSING_COST` (padrão `5ms` na aplicação e `500ms` no script).
 - `GROUP_PROTOCOL`: `classic` (padrão, `CooperativeStickyAssignor`) ou `consumer`, o protocolo do KIP-848.
 - `KAFKA_BOOTSTRAP_SERVERS` (padrão `localhost:9092`).
 - `SHUTDOWN_ENDPOINT=unrestricted`: libera o `POST /actuator/shutdown`.
 
 O Kafka do compose sobe com heartbeat de 1 s para o protocolo do KIP-848 (o padrão do Kafka é 5 s). `KIP848_HEARTBEAT_MS=5000 docker compose up -d kafka` volta ao padrão. O protocolo clássico não é afetado.
 
-**Encerre o consumer de forma graciosa entre rodadas.** Use Ctrl+C ou o `/actuator/shutdown`, nunca kill forçado. Um processo morto à força não tira os consumers do group, e eles ficam como membros "fantasmas" até o `session.timeout` (45 s), segurando partições. A rodada seguinte mede esse tempo como se fosse rebalance. O script já faz isso e confere que os groups estão vazios antes de cada rodada:
+**Encerre o consumer de forma graciosa entre rodadas.** Use Ctrl+C ou o `/actuator/shutdown`, nunca kill forçado. Um processo morto à força não tira os consumers do group, e eles ficam como membros "fantasmas" até o `session.timeout` (45 s), segurando partições. O script já faz isso e confere que os groups estão vazios antes de cada rodada:
 
 ```bash
 docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 \
-  --describe --group partitioning-lab.balanced --members
+  --describe --group partitioning-lab.round-robin --members
 ```
 
 ## Testes
@@ -96,12 +153,21 @@ docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-se
 ./gradlew check           # todas as suítes de todos os módulos
 ./gradlew test            # só os unitários (src/test): sem Spring nem Docker
 ./gradlew testIntegration # integração (src/test-integration): endpoints com @WebMvcTest, sem Kafka nem Docker
-./gradlew testComponent   # componente (src/test-component): fluxo ponta a ponta com Kafka no Testcontainers, nos dois protocolos
+./gradlew testComponent   # componente (src/test-component): os três braços ponta a ponta com Kafka no Testcontainers, nos dois protocolos
+
+bash scripts/scenario-functions-test.sh   # funções do run-scenario.sh
+bash scripts/comparativo-test.sh          # Comparativo.java sobre a pasta de exemplo em scripts/testdata
 ```
 
-Os testes de componente precisam de Docker. Sem Docker eles são pulados, e o `check` passa sem tê-los executado. No Windows, use `gradlew.bat`.
+Os testes de componente precisam de Docker. Sem Docker eles são pulados, e o `check` passa sem tê-los executado. Os dois testes em bash ficam fora do `check`. No Windows, use `gradlew.bat` e rode os testes em bash pelo Git Bash.
 
-## Cenários
+## Bateria anterior: drain com pré-carga (`balanced` x `by-type-status`)
+
+Antes da produção contínua, o experimento comparava dois braços num drain: o producer publicava 100 mil eventos com o consumer parado, e o start media quanto tempo cada group levava para zerar o lag. O braço `balanced` usava o id da ordem como chave (alta cardinalidade, 100 de 100 partições). Ele saiu do experimento, e os comandos desta bateria (`--events`, `group=both`, o terceiro argumento do script para a segunda instância) não existem mais. Os resultados e as evidências continuam em `docs/results/` e `docs/evidence/`, e o texto abaixo é o registro dessa bateria.
+
+O handler pagava 5 ms por mensagem (`PROCESSING_COST=5ms`), com `max.poll.records=100` e ack `BATCH` nos dois braços.
+
+### Cenários
 
 Cada cenário rodou uma vez, na mesma máquina, com os dois braços ao mesmo tempo na mesma JVM, 100 mil eventos e 5 ms por mensagem. Entre duas rodadas idênticas, o drain variou até ~10% (99,7 s e 88,4 s no `by-type-status`, protocolo clássico, 10 threads, uniforme). Os números servem para comparar braços e protocolos, não como benchmark absoluto.
 
@@ -159,7 +225,7 @@ No clássico, o `balanced` **não ganhou nada**. Pelo Prometheus, a instância 8
 
 No KIP-848, a segunda instância recebeu menos trabalho (~30% das mensagens), e os dois braços ganharam um pouco nas duas configurações de heartbeat. Mesmo assim, com 20 threads o `balanced` só chegou ao tempo do clássico com 10 (54,5 s contra 53,7 s).
 
-## Validação no lab
+### Validação no lab
 
 As baterias acima foram medidas quando o experimento ainda vivia no order-service, com Postgres, JPA e o cliente do ViaCEP na mesma JVM. Depois da extração, a bateria clássica foi repetida neste projeto com o mesmo script (`docs/results/lab-validation-classic/`):
 
@@ -175,7 +241,7 @@ A carga por thread é praticamente a mesma, e os drains ficam a menos de 1 s de 
 
 O rebalance repetiu o padrão: a instância 8080 parou em 49.940 mensagens logo depois que a segunda instância entrou (t+24 s), e o drain do `balanced` não melhorou.
 
-## Conclusão
+### Conclusão
 
 1. **Chave de baixa cardinalidade desperdiça partições, e o desperdício não se resolve com threads.** Tipo+status gera 30 chaves, que ocupam 29 das 100 partições. Com 50 threads, metade fica sem nenhuma mensagem. No protocolo clássico, o drain do `by-type-status` foi 1,6 a 1,9 vez o do `balanced` com 10 threads, e 3,5 a 5,7 vezes com 50 threads (43,6 s e 70,0 s contra 12,3 s).
 2. **O piso é a partição mais cheia.** Uma partição é atendida por uma thread só. Com 5 ms por mensagem, a partição com duas chaves (6.731 mensagens) segura o drain uniforme em ~34 s, e a chave `tipo:OPEN` mais cheia (12.133 mensagens) segura o enviesado em ~61 s, com qualquer número de threads. Com distribuição real, que é enviesada, a chave de baixa cardinalidade vira hot partition.

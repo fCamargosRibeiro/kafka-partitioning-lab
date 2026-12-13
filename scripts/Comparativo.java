@@ -247,7 +247,7 @@ public class Comparativo {
             rows.put("Fator máx/média", arm -> producer(run, arm, ProducerArm::factor));
             rows.put("Eventos por thread (mín–máx)", arm -> {
                 long[] minMax = run.threadMinMax().get(arm);
-                return minMax == null ? NONE : minMax[0] + "–" + minMax[1];
+                return minMax == null ? NONE : integer(minMax[0]) + "–" + integer(minMax[1]);
             });
             rows.put("Maior fila numa partição", arm -> status(run, arm, s -> integer(s.maxPartitionLagPeak())));
             rows.put("Latência P50", arm -> status(run, arm, s -> latency(s.latency().p50())));

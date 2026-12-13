@@ -83,4 +83,11 @@ if generate "$DIR" && [ "$(head -c 6 "$DIR/comparativo.gif" 2>/dev/null)" = "GIF
   pass "rodada só com t=0 gera o GIF"
 else fail "rodada só com t=0 gera o GIF" "$(cat "$WORK/out.txt")"; fi
 
+# 8. Eventos por thread acima de mil: separador de milhar, como nas outras linhas
+DIR=$(prepare milhar)
+sed -i 's/^8080 by-type-status-1 38$/8080 by-type-status-1 4073/; s/^8080 kafka-default-0 0$/8080 kafka-default-0 1198/; s/^8080 kafka-default-1 76$/8080 kafka-default-1 12345/' "$DIR/threads.txt"
+if generate "$DIR" && grep -q "^| Eventos por thread (mín–máx) | 6–6 | 0–4.073 | 5–12.345 |$" "$DIR/comparativo.md"; then
+  pass "eventos por thread com separador de milhar"
+else fail "eventos por thread com separador de milhar" "$(cat "$WORK/out.txt"; grep thread "$DIR/comparativo.md" 2>/dev/null)"; fi
+
 [ "$FAILURES" -eq 0 ] && echo "todos os testes passaram" || { echo "$FAILURES teste(s) falharam"; exit 1; }

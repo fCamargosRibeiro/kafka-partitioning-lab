@@ -15,6 +15,7 @@ docs/
 │   ├── kip848-heartbeat-5s/  # KIP-848, heartbeat padrão do broker
 │   ├── kip848-heartbeat-1s/  # KIP-848, heartbeat de 1 s
 │   ├── lab-validation-classic/  # protocolo clássico, medido neste projeto (validação da extração)
+│   ├── round-robin-continuo/ # produção contínua com os três braços (round-robin, by-type-status, kafka-default)
 │   └── v1-ghost-consumers/   # primeira bateria, contaminada; guardada como registro do erro
 ├── evidence/
 │   ├── 01-rebalance-ignora-lag.md
@@ -23,7 +24,9 @@ docs/
 └── logs/                     # logs completos das rodadas (~26 MB); fora do git, só na máquina local
 ```
 
-Cada cenário em `results/<bateria>/<threads>-<distribuição>[-rebalance]/` tem três arquivos:
+A bateria `round-robin-continuo` usa a produção contínua e tem outros arquivos (`lag.csv`, `tailSeconds.txt`, `comparativo.md` e `comparativo.gif`), descritos no [README do projeto](../README.md#como-rodar). Ela não entra no `results-summary.csv`.
+
+Nas baterias de drain com pré-carga, cada cenário em `results/<bateria>/<threads>-<distribuição>[-rebalance]/` tem três arquivos:
 - `producer.txt`: membros no group antes da rodada (só nas baterias refeitas) e ocupação de partições de cada tópico.
 - `status.json`: resposta do `GET /experiment/status` ao fim da rodada.
 - `threads.txt`: mensagens processadas por thread de consumer, no formato `instância thread total`.
