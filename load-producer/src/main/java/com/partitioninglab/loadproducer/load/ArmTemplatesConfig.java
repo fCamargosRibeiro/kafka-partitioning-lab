@@ -13,6 +13,11 @@ import java.util.Map;
 /**
  * Os dois templates do experimento, como beans: o Spring chama o destroy de cada um ao fechar o contexto,
  * e o template do round-robin fecha a cópia da factory que ele criou com o particionador.
+ * <p>
+ * De propósito, estes beans fazem o {@code kafkaTemplate} do Spring Boot recuar
+ * ({@code @ConditionalOnMissingBean}): as propriedades {@code spring.kafka.template.*} e um
+ * {@code ProducerListener} declarado como bean não valem para nenhum dos dois. A configuração do producer
+ * ({@code spring.kafka.producer.*}) continua valendo, porque vem da {@code ProducerFactory}.
  */
 @Configuration
 class ArmTemplatesConfig {

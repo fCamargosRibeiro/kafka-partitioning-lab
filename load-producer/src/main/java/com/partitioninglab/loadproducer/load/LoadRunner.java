@@ -45,14 +45,29 @@ class LoadRunner implements CommandLineRunner {
         }
 
         EventGenerator generator = new EventGenerator(properties.distribution(), properties.seed());
-        PublishSummary summary = publisher.publish(topics, generator, properties.rate(), properties.duration());
-        sender.flush();
-
-        long maxDelayMs = summary.maxDelay().toMillis();
-        topics.forEach(topic -> log.info("{}: {}, maior atraso={} ms",
-                topic.topicName(), sender.histogramOf(topic).summary(), maxDelayMs));
+        PublishSummary summary;
+        try {
+            summary = publisher.publish(topics, generator, properties.rate(), properties.duration());
+        } catch (Exception publishError) {
+            // O send pode lançar na hora (buffer cheio depois do max.block.ms, producer fechado): o que já saiu
+            // ainda é descarregado e entra no resumo, e uma falha do flush não esconde a causa
+            try {
+                finish(topics, "não medido (envio interrompido)");
+            } catch (RuntimeException finishError) {
+                publishError.addSuppressed(finishError);
+            }
+            throw publishError;
+        }
+        finish(topics, summary.maxDelay().toMillis() + " ms");
         if (sender.failedSends() > 0) {
             throw new IllegalStateException("Envios com falha: " + sender.failedSends());
         }
+    }
+
+    // O script lê as linhas "partições usadas" deste resumo para o producer.txt
+    private void finish(List<ExperimentTopic> topics, String maxDelay) {
+        sender.flush();
+        topics.forEach(topic -> log.info("{}: {}, maior atraso={}",
+                topic.topicName(), sender.histogramOf(topic).summary(), maxDelay));
     }
 }

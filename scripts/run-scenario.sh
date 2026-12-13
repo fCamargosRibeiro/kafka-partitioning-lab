@@ -11,6 +11,7 @@
 #
 # Pré-requisitos: docker compose up -d (Kafka, Prometheus, Grafana). Os jars são gerados (ou atualizados) aqui.
 set -u
+. "$(dirname "$0")/scenario-functions.sh"
 if [ $# -gt 2 ]; then
   echo "o terceiro argumento (segunda instância e rebalance) está fora desta bateria; uso: $0 <threads> <uniform|skewed>" >&2
   exit 1
@@ -23,16 +24,6 @@ THREADS=$1; DIST=$2
 RATE=${RATE:-100}
 DURATION=${DURATION:-10m}
 
-# Segundos de uma duração no formato do Spring aceito aqui (30s, 10m, 1h): o limite da cauda depende dela
-to_seconds() {
-  case "$1" in
-    *[!0-9smh]*|"") return 1 ;;
-    *s) echo "${1%s}" ;;
-    *m) echo $(( ${1%m} * 60 )) ;;
-    *h) echo $(( ${1%h} * 3600 )) ;;
-    *) return 1 ;;
-  esac
-}
 DURATION_S=$(to_seconds "$DURATION") || { echo "DURATION inválida: '$DURATION' (use s, m ou h, por exemplo 30s ou 10m)" >&2; exit 1; }
 TAIL_LIMIT=$(( DURATION_S + 30 * 60 ))
 
@@ -88,9 +79,22 @@ assignment() {
 
 # Uma linha "braço totalLag totalEvents maxPartitionLag processed" por braço, lida do /experiment/status
 arm_status() {
-  curl -s localhost:8080/experiment/status | tr '{' '\n' | grep '"group"' \
-    | sed -E 's/.*"group":"([^"]*)".*"totalLag":([0-9]+),"totalEvents":([0-9]+).*"maxPartitionLag":([0-9]+),"processed":([0-9]+).*/\1 \2 \3 \4 \5/'
+  curl -s localhost:8080/experiment/status | parse_arm_status
 }
+
+# Na saída, por erro ou no fim: nada desta rodada fica rodando. Um consumer esquecido na 8080 responderia
+# ao wait_health da próxima rodada no lugar do novo, que não consegue abrir a porta
+cleanup() {
+  [ -n "${SAMPLER_PID:-}" ] && kill "$SAMPLER_PID" 2>/dev/null
+  [ -n "${PRODUCER_PID:-}" ] && kill "$PRODUCER_PID" 2>/dev/null
+  if [ -n "${APP_PID:-}" ] && kill -0 "$APP_PID" 2>/dev/null; then
+    curl -s -X POST localhost:8080/actuator/shutdown >/dev/null 2>&1
+    for i in $(seq 1 30); do kill -0 "$APP_PID" 2>/dev/null || return 0; sleep 1; done
+    kill "$APP_PID" 2>/dev/null
+  fi
+  return 0
+}
+trap cleanup EXIT
 
 # 1. Groups vazios
 for i in $(seq 1 60); do [ "$(members)" -eq 0 ] && break; sleep 2; done
@@ -102,6 +106,7 @@ java -jar "$PRODUCER_JAR" --duration=0s > "$LOGS/producer-reset.log" 2>&1 \
 
 # 3. Consumer parado e start dos três braços
 java -jar "$JAR" > "$LOGS/app1.log" 2>&1 &
+APP_PID=$!
 wait_health 8080 "$LOGS/app1.log"
 curl -sf -X POST "localhost:8080/experiment/start?group=all" >/dev/null || { echo "o start com group=all falhou"; exit 1; }
 
@@ -145,12 +150,21 @@ grep -E "partições usadas" "$LOGS/producer.log" | sed -E 's/^.*(service-orders
 declare -A TAIL; DONE=0
 while true; do
   ELAPSED=$(( $(date +%s) - PRODUCER_END ))
+  # Sem o status, nenhum braço terminaria: com o consumer fora do ar, a espera iria até o limite sem aviso
+  if ! STATUS=$(curl -sf localhost:8080/experiment/status); then
+    if ! curl -sf localhost:8080/actuator/health >/dev/null; then
+      echo "o consumer parou de responder durante a cauda (${ELAPSED}s depois da produção); ver $LOGS/app1.log" \
+        | tee -a "$RESULTS/producer.txt"
+      break
+    fi
+    STATUS=""  # falha passageira: nenhum braço termina nesta volta, e o limite continua valendo
+  fi
   while read -r arm lag events _ processed; do
     [ -z "${arm:-}" ] && continue
-    if [ -z "${TAIL[$arm]:-}" ] && [ "$lag" -eq 0 ] && [ "$processed" -eq "$events" ]; then
+    if [ -z "${TAIL[$arm]:-}" ] && arm_finished "$lag" "$events" "$processed"; then
       TAIL[$arm]=$ELAPSED; DONE=$((DONE + 1))
     fi
-  done < <(arm_status)
+  done < <(printf '%s' "$STATUS" | parse_arm_status)
   [ "$DONE" -eq 3 ] && break
   if [ "$ELAPSED" -gt "$TAIL_LIMIT" ]; then echo TIMEOUT >> "$RESULTS/producer.txt"; break; fi
   sleep 1

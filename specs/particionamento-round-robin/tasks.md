@@ -96,6 +96,14 @@ Seam: o próprio script, verificado pela rodada de fumaça contra o broker do `c
 - [x] Os jars são gerados a cada rodada, e o producer roda pelo jar, não pelo `bootRun`, para o início da produção não incluir a compilação. A pasta padrão passa a ser `round-robin-continuo` (com o sufixo do protocolo fora do clássico), para não sobrescrever as baterias antigas em `docs/results/`.
 - [x] Rodada curta de fumaça (`RATE=20 DURATION=30s`, 100 threads) gerou os cinco arquivos: `round-robin` em 100/100 partições (fator 1,00), `by-type-status` em 29/100 (6,33), `kafka-default` em 9/100 (12,67). Cauda: 2 s, 2 s e 34 s. A pasta da fumaça foi apagada.
 - [x] `gradlew.bat check --rerun-tasks` com Docker: 69 testes, 0 falhas, 0 pulados.
+- [x] Correções do code review (2026-12-13, terceira rodada). As funções puras do script foram para `scripts/scenario-functions.sh`, testadas por `scripts/scenario-functions-test.sh` (fora do `gradlew check`, rodar com `bash`). Cada correção tem um teste de regressão que falhou antes:
+  - `DURATION=1m30s`, `500ms` ou `08m` passavam pelo filtro do `to_seconds` e só derrubavam o script na cauda, depois de toda a produção, com o consumer ainda no ar. Agora só número e uma unidade (`^[0-9]+[smh]$`), com o número em base 10. Falhou com `1m30`, `500m` e `08m` recusada.
+  - Uma reentrega (rebalance com ack por lote) põe o `processed` acima do `totalEvents`, e o braço nunca terminava a cauda. O fim passou a ser `processed >= totalEvents`. Falhou com `processed` 1.003 para 1.000 eventos. O R21 da spec foi atualizado, com aprovação do usuário.
+  - Uma resposta fora do formato do status era repassada crua para as comparações numéricas. Agora ela é descartada. E se o consumer para de responder durante a cauda, o script registra no `producer.txt` e segue para a coleta, em vez de esperar até `DURATION` + 30 min. Falhou com a linha crua. Fumaça: o consumer morto à força na cauda foi detectado em 8 s.
+  - Uma saída com erro depois de o consumer subir deixava o JVM na 8080. Um `trap` na saída encerra o consumer, o producer e o amostrador. Fumaça: o script foi encerrado com o consumer no ar, e não sobrou JVM nem porta ocupada.
+  - `LoadRunner` (T3): um `send` que lança na hora pulava o `flush` e o resumo por tópico. Agora ele descarrega e resume antes de relançar, e uma falha do `flush` entra como suprimida. Teste novo: `LoadRunnerTest`, que falhou sem o `flush`.
+  - `ArmTemplatesConfig`: um comentário registra que os dois beans fazem o `kafkaTemplate` do Boot recuar, e que as propriedades `spring.kafka.template.*` não valem para eles.
+- [x] `gradlew.bat check` com Docker: 71 testes, 0 falhas, 0 pulados. Fumaça `RATE=20 DURATION=30s` com os cinco arquivos e cauda de 2 s, 2 s e 35 s.
 
 ## T8. Dashboard
 
