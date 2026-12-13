@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Um listener por braço, com a mesma configuração e o mesmo service. Os três sobem parados
- * ({@code autoStartup=false}) para a pré-carga acontecer antes; quem liga é o componente do experimento.
+ * ({@code autoStartup=false}) e só consomem depois do start; quem liga é o componente do experimento.
  */
 @Component
 @RequiredArgsConstructor

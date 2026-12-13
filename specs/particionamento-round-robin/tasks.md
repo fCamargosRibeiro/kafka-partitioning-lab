@@ -140,5 +140,12 @@ Regras: R31. Critério: CA11.
 
 Critérios: CA1, CA12.
 
-- [ ] Nenhuma referência a `balanced` fora de `docs/results/`, `docs/evidence/` e das specs antigas.
-- [ ] `gradlew.bat clean check --rerun-tasks` com Docker e sem testes pulados.
+- [x] Nenhuma referência a `balanced` (nem a `both` ou `--events`) no código, nos testes, nos scripts ou no dashboard. Ela só aparece em material histórico: `docs/results/`, `docs/evidence/`, as specs antigas, o `docs/README.md` e o `docs/results-summary.csv` (que descrevem as baterias antigas) e a seção "Bateria anterior" do README.
+- [x] `gradlew.bat clean check --rerun-tasks` com Docker (2026-12-13): 32 tarefas executadas, 71 testes, 0 falhas, 0 pulados, com os 2 testes de componente executados. `scenario-functions-test.sh` e `comparativo-test.sh` passam.
+- [x] Mudança no R21.6 (commit `96cf6c7`): o limite da cauda (`DURATION` + 30 min) passou a ser contado do fim da produção, como o script já fazia desde a T7. A mudança foi aprovada pelo usuário em 2026-12-13, na revisão geral.
+- [x] Revisão geral (2026-12-13), em dois eixos, padrões e spec. Correções:
+  - 9 métodos de teste com `naoDeve...` renomeados para `dado..._quando..._deve...` (CODING_STANDARDS §4). Só os nomes mudaram.
+  - Comentários e descrições que ainda falavam em "dois braços" ou "pré-carga" atualizados: `ServiceOrderConsumer`, `ServiceOrderKafkaConfig`, `ServiceOrderEvent`, `application.properties` do consumer, `settings.gradle.kts` e as descrições dos módulos `consumer` e `load-producer`.
+  - Exceções registradas no CODING_STANDARDS §8, com aprovação do usuário: as interfaces `Ticker` e `EventSender` (há uma chamada por elas no `PacedPublisher`, e elas permitem testar sem broker), a chave nula em `ExperimentTopic.key()` (R2) e os nomes em português em `scripts/` (R24).
+  - `gradlew.bat check` depois dessas mudanças: 71 testes, 0 falhas, 0 pulados.
+  - Fica para planejar: o teste de componente do CA8 não verifica as métricas com tag `group` dos três braços (R14), só o `/experiment/status`.

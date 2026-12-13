@@ -114,7 +114,7 @@ class ServiceOrderServiceTest {
     }
 
     @Test
-    void dadoRegistroSemTimestamp_quandoProcessar_naoDeveGerarAmostraDeLatencia() {
+    void dadoRegistroSemTimestamp_quandoProcessar_deveDescartarAAmostraDeLatencia() {
         // Given
         stubSupports(closedProcessor, StatusType.CLOSED);
         stubSupports(openProcessor, StatusType.OPEN);

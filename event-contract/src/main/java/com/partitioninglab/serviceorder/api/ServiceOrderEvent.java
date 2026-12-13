@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Evento publicado nos dois tópicos do experimento.
+ * Evento publicado nos três tópicos do experimento.
  *
  * @param id               identificador da ordem; é a chave do tópico balanceado
  * @param serviceOrderType tipo da ordem; junto com o status forma a chave do tópico por tipo+status

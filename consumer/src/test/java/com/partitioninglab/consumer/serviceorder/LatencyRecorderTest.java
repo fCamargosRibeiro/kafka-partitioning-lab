@@ -43,7 +43,7 @@ class LatencyRecorderTest {
     }
 
     @Test
-    void dadoTodasAsAmostrasIguaisForaDoLimiteDoBucket_quandoTirarSnapshot_naoDeveDarPercentilAcimaDoMaximo() {
+    void dadoTodasAsAmostrasIguaisForaDoLimiteDoBucket_quandoTirarSnapshot_deveLimitarOsPercentisAoMaximo() {
         // Given: 10.001 ms cai num bucket cujo topo passa do valor real; o status não pode dizer P99 > máximo
         for (int i = 0; i < 100; i++) {
             recorder.record(10_001);

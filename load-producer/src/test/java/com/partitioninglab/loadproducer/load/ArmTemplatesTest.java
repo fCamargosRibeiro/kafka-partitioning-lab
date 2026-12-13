@@ -45,7 +45,7 @@ class ArmTemplatesTest {
     }
 
     @Test
-    void dadoBracosKafkaDefaultEByTypeStatus_quandoBuscarTemplate_naoDeveConfigurarParticionador() {
+    void dadoBracosKafkaDefaultEByTypeStatus_quandoBuscarTemplate_deveUsarOProducerSemParticionador() {
         // Given / When
         Map<String, Object> kafkaDefault = producerConfigOf(ExperimentTopic.KAFKA_DEFAULT);
         Map<String, Object> byTypeStatus = producerConfigOf(ExperimentTopic.BY_TYPE_STATUS);

@@ -256,7 +256,7 @@ class DrainMonitorTest {
     }
 
     @Test
-    void dadoLagAntesDoStart_quandoMonitorar_naoDeveContarNoPico() {
+    void dadoLagAntesDoStart_quandoMonitorar_deveIgnorarEsseLagNoPico() {
         // Given
         partition(0, 0, 10);
 
@@ -268,7 +268,7 @@ class DrainMonitorTest {
     }
 
     @Test
-    void dadoStartDuranteUmaLeituraDeOffsets_quandoALeituraTerminar_naoDeveContarOLagAnteriorNoPico() {
+    void dadoStartDuranteUmaLeituraDeOffsets_quandoALeituraTerminar_deveIgnorarOLagAnteriorNoPico() {
         // Given: a leitura começa antes do start (thread do agendador) e termina depois dele (thread HTTP)
         partition(0, 0, 5_000);
         whileReadingCommits = () -> drainMonitor.markStarted(ExperimentTopic.ROUND_ROBIN, Instant.now());
@@ -283,7 +283,7 @@ class DrainMonitorTest {
     }
 
     @Test
-    void dadoStartDuranteUmaLeituraComLagZerado_quandoALeituraTerminar_naoDeveMarcarDrainNaNovaRodada() {
+    void dadoStartDuranteUmaLeituraComLagZerado_quandoALeituraTerminar_deveManterANovaRodadaEmAndamento() {
         // Given: os commits já estão no fim (consumer reiniciado sem recriar o tópico) e o start chega no meio da leitura
         partition(0, 0, 10);
         commit(0, 10);

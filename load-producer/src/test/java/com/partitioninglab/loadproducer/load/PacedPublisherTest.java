@@ -66,7 +66,7 @@ class PacedPublisherTest {
     }
 
     @Test
-    void dadoDuracaoZero_quandoPublicar_naoDeveEnviarNada() throws Exception {
+    void dadoDuracaoZero_quandoPublicar_deveTerminarSemEnvios() throws Exception {
         // Given
         List<ExperimentTopic> topics = List.of(ExperimentTopic.values());
 
@@ -79,7 +79,7 @@ class PacedPublisherTest {
     }
 
     @Test
-    void dadoTaxaAltaPorDuracaoLonga_quandoContarEventos_naoDeveEstourarOLong() {
+    void dadoTaxaAltaPorDuracaoLonga_quandoContarEventos_deveContarSemEstourarOLong() {
         // Given / When: 10.000/s por 30 dias; 10.000 × 30 dias em nanossegundos passa do Long.MAX_VALUE
         long events = PacedPublisher.eventCount(10_000, Duration.ofDays(30));
 
@@ -88,7 +88,7 @@ class PacedPublisherTest {
     }
 
     @Test
-    void dadoEventoAlemDeDezDiasA10MilPorSegundo_quandoAgendar_naoDeveEstourarOLong() {
+    void dadoEventoAlemDeDezDiasA10MilPorSegundo_quandoAgendar_deveCalcularOInstanteSemEstourarOLong() {
         // Given: o evento de índice 10.000 × 11 dias; índice × 10^9 passa do Long.MAX_VALUE
         long index = 10_000L * 11 * 24 * 60 * 60;
 

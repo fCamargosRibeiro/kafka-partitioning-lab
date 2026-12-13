@@ -5,7 +5,7 @@ plugins {
 
 rootProject.name = "kafka-partitioning-lab"
 
-// event-contract: evento, tópicos e as duas estratégias de chave
+// event-contract: evento, tópicos e a estratégia de particionamento de cada braço
 // load-producer: gerador de carga (CLI)
-// consumer: listeners dos dois braços, medição do drain e métricas
+// consumer: listeners dos três braços, medição de lag e latência e métricas
 include("event-contract", "load-producer", "consumer")
