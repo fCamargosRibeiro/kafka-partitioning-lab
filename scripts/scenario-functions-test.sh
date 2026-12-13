@@ -47,6 +47,13 @@ check "broker inacessível é erro, e não 0 membros" "erro" \
   "$(members_of partitioning-lab.x "[2026-12-13 15:25:10,420] WARN [AdminClient clientId=adminclient-1] Connection to node -1 (localhost/127.0.0.1:9999) could not be established.")"
 check "saída vazia (docker fora do ar) é erro" "erro" "$(members_of partitioning-lab.x "")"
 
+# Lista de braços: um lugar só, de onde saem as contagens e os groups do script (R9)
+check "a lista tem os quatro braços" "round-robin by-type-status kafka-default kafka-default-small-batch" "$ARMS"
+check "a quantidade de braços sai da lista" "4" "$(arm_count)"
+check "os groups do --describe saem da lista" \
+  "--group partitioning-lab.round-robin --group partitioning-lab.by-type-status --group partitioning-lab.kafka-default --group partitioning-lab.kafka-default-small-batch" \
+  "$(group_args)"
+
 WORK=$(mktemp -d)
 
 # lag_sampler e stop_sampler: depois de parar o amostrador, uma amostra em andamento não chega ao arquivo
@@ -60,14 +67,23 @@ check "amostra em andamento não entra no lag.csv depois do stop" "0" "$(cat "$W
 check "stop_sampler esquece o PID" "" "${SAMPLER_PID:-}"
 
 # wait_tail: espera cada braço terminar, e grava TIMEOUT quando a rodada é cortada
-FINISHED='[{"group":"round-robin","totalLag":0,"totalEvents":10,"maxPartitionLag":0,"processed":10},{"group":"by-type-status","totalLag":0,"totalEvents":10,"maxPartitionLag":0,"processed":10},{"group":"kafka-default","totalLag":0,"totalEvents":10,"maxPartitionLag":0,"processed":11}]'
+THREE_DONE='{"group":"round-robin","totalLag":0,"totalEvents":10,"maxPartitionLag":0,"processed":10},{"group":"by-type-status","totalLag":0,"totalEvents":10,"maxPartitionLag":0,"processed":10},{"group":"kafka-default","totalLag":0,"totalEvents":10,"maxPartitionLag":0,"processed":11}'
+FINISHED="[$THREE_DONE,{\"group\":\"kafka-default-small-batch\",\"totalLag\":0,\"totalEvents\":10,\"maxPartitionLag\":0,\"processed\":10}]"
+LAGGING="[$THREE_DONE,{\"group\":\"kafka-default-small-batch\",\"totalLag\":4,\"totalEvents\":10,\"maxPartitionLag\":2,\"processed\":6}]"
 consumer_status() { printf '%s' "$FINISHED"; }
 consumer_alive() { return 0; }
 : > "$WORK/producer.txt"; declare -A TAIL=(); CONSUMER_DOWN=""; LAST_STATUS=""
 wait_tail "$WORK/producer.txt" "$(date +%s)" 60 app1.log > /dev/null
-check "braços terminados entram no TAIL" "3" "${#TAIL[@]}"
+check "os quatro braços terminados entram no TAIL" "4" "${#TAIL[@]}"
 check "rodada completa não grava TIMEOUT" "0" "$(grep -c '^TIMEOUT$' "$WORK/producer.txt")"
 check "o último status lido fica guardado" "$FINISHED" "$LAST_STATUS"
+
+# Três braços prontos não encerram a cauda: o quarto ainda tem lag e estoura o limite (0 s)
+consumer_status() { printf '%s' "$LAGGING"; }
+: > "$WORK/producer.txt"; declare -A TAIL=(); CONSUMER_DOWN=""; LAST_STATUS=""
+wait_tail "$WORK/producer.txt" "$(date +%s)" 0 app1.log > /dev/null
+check "braço com lag não entra no TAIL" "" "${TAIL[kafka-default-small-batch]:-}"
+check "três de quatro braços prontos grava TIMEOUT" "1" "$(grep -c '^TIMEOUT$' "$WORK/producer.txt")"
 
 consumer_status() { return 1; }
 consumer_alive() { return 1; }

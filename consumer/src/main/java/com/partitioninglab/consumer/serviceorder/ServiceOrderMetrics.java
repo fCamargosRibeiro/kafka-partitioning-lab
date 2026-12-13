@@ -15,8 +15,8 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Métricas do lado do processamento. A tag {@code group} é o braço ({@code round-robin}, {@code by-type-status}
- * ou {@code kafka-default}).
+ * Métricas do lado do processamento. A tag {@code group} é o braço ({@code round-robin}, {@code by-type-status},
+ * {@code kafka-default} ou {@code kafka-default-small-batch}).
  * <ul>
  *   <li>{@code experiment.events.processed{group,partition}}: mensagens processadas por partição; mostra as ociosas</li>
  *   <li>{@code experiment.event.latency{group}}: do timestamp do registro Kafka até o fim do processamento</li>

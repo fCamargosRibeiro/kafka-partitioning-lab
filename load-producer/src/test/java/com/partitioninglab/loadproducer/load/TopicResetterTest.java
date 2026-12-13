@@ -44,6 +44,7 @@ class TopicResetterTest {
     private static final String ROUND_ROBIN = ExperimentTopic.ROUND_ROBIN.topicName();
     private static final String BY_TYPE_STATUS = ExperimentTopic.BY_TYPE_STATUS.topicName();
     private static final String KAFKA_DEFAULT = ExperimentTopic.KAFKA_DEFAULT.topicName();
+    private static final String KAFKA_DEFAULT_SMALL_BATCH = ExperimentTopic.KAFKA_DEFAULT_SMALL_BATCH.topicName();
     private static final List<ExperimentTopic> ALL = List.of(ExperimentTopic.values());
     private static final Node LEADER = new Node(1, "localhost", 9092);
 
@@ -54,7 +55,7 @@ class TopicResetterTest {
     private final TopicResetter topicResetter = new TopicResetter(adminClient);
 
     @Test
-    void givenOnlyOneExistingTopic_whenResetting_thenDeletesOnlyItAndRecreatesBoth() throws Exception {
+    void givenOnlyOneExistingTopic_whenResetting_thenDeletesOnlyItAndRecreatesAll() throws Exception {
         // Given
         existingTopics.add(ROUND_ROBIN);
 
@@ -65,6 +66,8 @@ class TopicResetterTest {
         verify(adminClient).deleteTopics(List.of(ROUND_ROBIN));
         verify(adminClient, times(1)).createTopics(argThat(creating(ROUND_ROBIN)));
         verify(adminClient, times(1)).createTopics(argThat(creating(BY_TYPE_STATUS)));
+        verify(adminClient, times(1)).createTopics(argThat(creating(KAFKA_DEFAULT)));
+        verify(adminClient, times(1)).createTopics(argThat(creating(KAFKA_DEFAULT_SMALL_BATCH)));
     }
 
     @Test
@@ -74,7 +77,7 @@ class TopicResetterTest {
 
         // Then
         verify(adminClient, never()).deleteTopics(argThat((Collection<String> names) -> true));
-        verify(adminClient, times(3)).createTopics(argThat((Collection<NewTopic> topics) -> true));
+        verify(adminClient, times(4)).createTopics(argThat((Collection<NewTopic> topics) -> true));
     }
 
     @Test
@@ -99,7 +102,7 @@ class TopicResetterTest {
         topicResetter.reset(ALL);
 
         // Then
-        verify(adminClient, times(3)).describeTopics(List.of(ROUND_ROBIN, BY_TYPE_STATUS, KAFKA_DEFAULT));
+        verify(adminClient, times(3)).describeTopics(List.of(ROUND_ROBIN, BY_TYPE_STATUS, KAFKA_DEFAULT, KAFKA_DEFAULT_SMALL_BATCH));
     }
 
     @Test

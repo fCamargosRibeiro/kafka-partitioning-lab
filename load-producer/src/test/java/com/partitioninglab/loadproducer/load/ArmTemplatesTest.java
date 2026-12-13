@@ -30,7 +30,8 @@ class ArmTemplatesTest {
             ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, JacksonJsonSerializer.class));
     private final ArmTemplatesConfig config = new ArmTemplatesConfig();
     private final ArmTemplates armTemplates = new ArmTemplates(
-            config.defaultKafkaTemplate(producerFactory), config.roundRobinKafkaTemplate(producerFactory));
+            config.defaultKafkaTemplate(producerFactory), config.roundRobinKafkaTemplate(producerFactory),
+            config.smallBatchKafkaTemplate(producerFactory));
 
     @Test
     void givenRoundRobinArm_whenGettingTemplate_thenConfiguresRoundRobinPartitioner() {
@@ -53,6 +54,28 @@ class ArmTemplatesTest {
         // Then
         assertThat(kafkaDefault).doesNotContainKey(ProducerConfig.PARTITIONER_CLASS_CONFIG);
         assertThat(byTypeStatus).doesNotContainKey(ProducerConfig.PARTITIONER_CLASS_CONFIG);
+    }
+
+    @Test
+    void givenSmallBatchArm_whenGettingTemplate_thenUsesOneKilobyteBatchWithoutPartitioner() {
+        // Given
+        ExperimentTopic topic = ExperimentTopic.KAFKA_DEFAULT_SMALL_BATCH;
+
+        // When
+        Map<String, Object> config = producerConfigOf(topic);
+
+        // Then
+        assertThat(config).containsEntry(ProducerConfig.BATCH_SIZE_CONFIG, 1024)
+                .doesNotContainKey(ProducerConfig.PARTITIONER_CLASS_CONFIG);
+    }
+
+    // R21: o lote menor vale só para o braço novo
+    @Test
+    void givenOtherArms_whenGettingTemplate_thenKeepDefaultBatchSize() {
+        // Given / When / Then
+        for (ExperimentTopic topic : List.of(ExperimentTopic.ROUND_ROBIN, ExperimentTopic.BY_TYPE_STATUS, ExperimentTopic.KAFKA_DEFAULT)) {
+            assertThat(producerConfigOf(topic)).as(topic.arm()).doesNotContainKey(ProducerConfig.BATCH_SIZE_CONFIG);
+        }
     }
 
     @Test

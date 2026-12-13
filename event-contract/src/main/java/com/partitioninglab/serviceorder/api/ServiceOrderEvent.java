@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Evento publicado nos três tópicos do experimento.
+ * Evento publicado nos tópicos de todos os braços do experimento.
  *
  * @param id               identificador da ordem; não é chave de partição em nenhum braço
  * @param serviceOrderType tipo da ordem; junto com o status forma a chave do tópico por tipo+status

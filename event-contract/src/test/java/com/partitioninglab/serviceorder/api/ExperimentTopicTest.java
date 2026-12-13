@@ -15,11 +15,13 @@ class ExperimentTopicTest {
         Optional<ExperimentTopic> roundRobin = ExperimentTopic.findByArm("round-robin");
         Optional<ExperimentTopic> byTypeStatus = ExperimentTopic.findByArm("by-type-status");
         Optional<ExperimentTopic> kafkaDefault = ExperimentTopic.findByArm("kafka-default");
+        Optional<ExperimentTopic> kafkaDefaultSmallBatch = ExperimentTopic.findByArm("kafka-default-small-batch");
 
         // Then
         assertThat(roundRobin).contains(ExperimentTopic.ROUND_ROBIN);
         assertThat(byTypeStatus).contains(ExperimentTopic.BY_TYPE_STATUS);
         assertThat(kafkaDefault).contains(ExperimentTopic.KAFKA_DEFAULT);
+        assertThat(kafkaDefaultSmallBatch).contains(ExperimentTopic.KAFKA_DEFAULT_SMALL_BATCH);
     }
 
     @Test
@@ -36,5 +38,16 @@ class ExperimentTopicTest {
         // When / Then
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> ExperimentTopic.fromArm("balance"));
         assertThat(error).hasMessage("Braço desconhecido: balance");
+    }
+
+    @Test
+    void givenSmallBatchArm_whenReadingTopic_thenHasOwnTopicNullKeyAndSmallBatchStrategy() {
+        // Given
+        ExperimentTopic topic = ExperimentTopic.KAFKA_DEFAULT_SMALL_BATCH;
+
+        // When / Then
+        assertThat(topic.topicName()).isEqualTo("service-orders.kafka-default-small-batch");
+        assertThat(topic.strategy()).isEqualTo(PartitioningStrategy.CLIENT_DEFAULT_SMALL_BATCH);
+        assertThat(topic.key(null)).isNull();
     }
 }

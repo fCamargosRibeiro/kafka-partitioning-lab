@@ -28,7 +28,7 @@ class ExperimentController {
     private final ExperimentService service;
 
     /**
-     * Liga os listeners e marca o início do drain. group: round-robin, by-type-status, kafka-default ou all.
+     * Liga os listeners e marca o início do drain. group: round-robin, by-type-status, kafka-default, kafka-default-small-batch ou all.
      * Com outro valor, responde 400 com ProblemDetail e não liga nada.
      */
     @PostMapping("/start")

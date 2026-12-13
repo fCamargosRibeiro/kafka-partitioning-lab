@@ -1,5 +1,11 @@
 # Funções puras do run-scenario.sh, separadas para o scenario-functions-test.sh testar sem broker nem consumer.
 
+# Os braços da rodada, num lugar só: a quantidade de braços, de partições esperadas e os groups saem daqui
+ARMS="round-robin by-type-status kafka-default kafka-default-small-batch"
+arm_count() { set -- $ARMS; echo $#; }
+# Argumentos do kafka-consumer-groups --describe para todos os groups do experimento
+group_args() { local arm out=""; for arm in $ARMS; do out+="${out:+ }--group partitioning-lab.$arm"; done; echo "$out"; }
+
 # Segundos de uma duração no formato do Spring aceito aqui (30s, 10m, 1h): o limite da cauda depende dela.
 # Só número e uma unidade: 1m30s e 500ms o Spring aceita, mas esta conta não.
 # O 10# lê o número em base 10, e não como octal (08m)
@@ -86,7 +92,7 @@ wait_tail() {
         TAIL[$arm]=$elapsed; DONE=$((DONE + 1))
       fi
     done < <(printf '%s' "$status" | parse_arm_status)
-    [ "$DONE" -eq 3 ] && return 0
+    [ "$DONE" -eq "$(arm_count)" ] && return 0
     if [ "$elapsed" -gt "$limit" ]; then echo TIMEOUT >> "$producer_txt"; return 0; fi
     sleep 1
   done

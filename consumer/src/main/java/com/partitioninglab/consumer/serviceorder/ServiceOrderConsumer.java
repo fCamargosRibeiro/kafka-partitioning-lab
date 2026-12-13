@@ -9,7 +9,7 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 /**
- * Um listener por braço, com a mesma configuração e o mesmo service. Os três sobem parados
+ * Um listener por braço, com a mesma configuração e o mesmo service. Todos sobem parados
  * ({@code autoStartup=false}) e só consomem depois do start; quem liga é o componente do experimento.
  */
 @Component
@@ -36,6 +36,13 @@ class ServiceOrderConsumer {
             autoStartup = "false", concurrency = "${experiment.consumer.concurrency}")
     void onKafkaDefault(ConsumerRecord<String, ServiceOrderEvent> record) {
         service.handle(ExperimentTopic.KAFKA_DEFAULT, record);
+    }
+
+    @KafkaListener(id = "kafka-default-small-batch", groupId = GROUP_PREFIX + "kafka-default-small-batch",
+            topics = Topics.KAFKA_DEFAULT_SMALL_BATCH,
+            autoStartup = "false", concurrency = "${experiment.consumer.concurrency}")
+    void onKafkaDefaultSmallBatch(ConsumerRecord<String, ServiceOrderEvent> record) {
+        service.handle(ExperimentTopic.KAFKA_DEFAULT_SMALL_BATCH, record);
     }
 
     static String groupId(ExperimentTopic topic) {

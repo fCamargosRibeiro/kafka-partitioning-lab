@@ -39,7 +39,8 @@ import java.util.regex.Pattern;
 public class Comparativo {
 
     // Mesma ordem do ExperimentTopic, que fixa a cor de cada braço
-    static final List<String> ARMS = List.of("round-robin", "by-type-status", "kafka-default");
+    static final List<String> ARMS = List.of(
+            "round-robin", "by-type-status", "kafka-default", "kafka-default-small-batch");
     static final String NONE = "—";
     static final Locale PT_BR = Locale.of("pt", "BR");
 
@@ -259,7 +260,9 @@ public class Comparativo {
                 if (seconds != null) {
                     return integer(seconds) + " s";
                 }
-                return run.timeout() ? "> limite" : NONE;
+                // Só o braço que rodou e não zerou estourou o limite; o que não existia na rodada fica sem dado
+                boolean ran = run.status().containsKey(arm) || run.lag().containsKey(arm);
+                return run.timeout() && ran ? "> limite" : NONE;
             });
 
             StringBuilder md = new StringBuilder("# Comparativo: ").append(title).append("\n\n");
@@ -310,18 +313,22 @@ public class Comparativo {
         static final int WIDTH = 960;
         static final int HEIGHT = 540;
         static final int LEFT = 84;
-        static final int RIGHT = 150;
+        // Espaço para o rótulo direto mais longo (kafka-default-small-batch) à direita da ponta da linha
+        static final int RIGHT = 220;
         static final int TOP = 112;
         static final int BOTTOM = 64;
         static final int MAX_FRAMES = 120;
         static final int FRAME_DELAY_CS = 10;
         static final int LAST_FRAME_DELAY_CS = 400;
 
-        // Paleta categórica da skill de visualização (tema claro), em ordem fixa: azul, laranja, água
+        // Paleta categórica da skill de visualização (tema claro), em ordem fixa: azul, laranja, água, amarelo.
+        // O amarelo tem contraste abaixo de 3:1 no branco: por isso a legenda e os rótulos diretos ficam na cor do
+        // texto, e a cor da série aparece só na linha e na marquinha ao lado do nome
         static final Map<String, Color> SERIES = Map.of(
                 "round-robin", new Color(0x257de0),
                 "by-type-status", new Color(0xf47230),
-                "kafka-default", new Color(0x00b894));
+                "kafka-default", new Color(0x00b894),
+                "kafka-default-small-batch", new Color(0xf2a600));
         static final Color SURFACE = Color.WHITE;
         static final Color TEXT_PRIMARY = new Color(0x191919);
         static final Color TEXT_SECONDARY = new Color(0x666666);
@@ -406,7 +413,7 @@ public class Comparativo {
             g.setColor(SURFACE);
             g.fillRect(0, 0, WIDTH, HEIGHT);
 
-            header(g, title, cutoff);
+            header(g, run, title, cutoff);
             grid(g, axes);
             productionEnd(g, axes, run.productionEndSeconds());
             series(g, run, axes, cutoff);
@@ -414,7 +421,7 @@ public class Comparativo {
             return image;
         }
 
-        static void header(Graphics2D g, String title, int cutoff) {
+        static void header(Graphics2D g, Run run, String title, int cutoff) {
             g.setColor(TEXT_PRIMARY);
             g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 20));
             g.drawString("Lag total por braço", LEFT, 34);
@@ -426,10 +433,14 @@ public class Comparativo {
             g.setColor(TEXT_PRIMARY);
             g.drawString(clock, WIDTH - RIGHT + 20, 34);
 
-            // Legenda numa linha, na ordem fixa dos braços
+            // Legenda numa linha, na ordem fixa dos braços, só com os que têm amostra: numa rodada antiga, de três
+            // braços, o kafka-default-small-batch não aparece, como em series()
             g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
             int x = LEFT;
             for (String arm : ARMS) {
+                if (run.lag().getOrDefault(arm, List.of()).isEmpty()) {
+                    continue;
+                }
                 g.setColor(SERIES.get(arm));
                 g.fillRoundRect(x, 79, 18, 4, 4, 4);
                 g.setColor(TEXT_PRIMARY);

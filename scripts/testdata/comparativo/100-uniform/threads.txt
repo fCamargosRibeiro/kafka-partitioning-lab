@@ -7,3 +7,6 @@
 8080 kafka-default-0 0
 8080 kafka-default-1 76
 8080 kafka-default-2 5
+8080 kafka-default-small-batch-0 4
+8080 kafka-default-small-batch-1 17
+8080 kafka-default-small-batch-2 9
