@@ -5,9 +5,17 @@ import org.springframework.boot.kafka.autoconfigure.DefaultKafkaConsumerFactoryC
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import java.time.Clock;
+
 @Configuration
 @EnableConfigurationProperties(ServiceOrderProperties.class)
 class ServiceOrderKafkaConfig {
+
+    // Fim do processamento na latência; nos testes, um relógio fixo
+    @Bean
+    Clock clock() {
+        return Clock.systemUTC();
+    }
 
     // Protocolo de consumer group (clássico ou KIP-848), igual para os dois braços
     @Bean

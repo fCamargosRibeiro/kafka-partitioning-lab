@@ -78,6 +78,34 @@ class PacedPublisherTest {
         assertThat(sender.sends).isEmpty();
     }
 
+    @Test
+    void dadoTaxaAltaPorDuracaoLonga_quandoContarEventos_naoDeveEstourarOLong() {
+        // Given / When: 10.000/s por 30 dias; 10.000 × 30 dias em nanossegundos passa do Long.MAX_VALUE
+        long events = PacedPublisher.eventCount(10_000, Duration.ofDays(30));
+
+        // Then
+        assertThat(events).isEqualTo(10_000L * 30 * 24 * 60 * 60);
+    }
+
+    @Test
+    void dadoEventoAlemDeDezDiasA10MilPorSegundo_quandoAgendar_naoDeveEstourarOLong() {
+        // Given: o evento de índice 10.000 × 11 dias; índice × 10^9 passa do Long.MAX_VALUE
+        long index = 10_000L * 11 * 24 * 60 * 60;
+
+        // When
+        long offset = PacedPublisher.offsetNanos(index, 10_000);
+
+        // Then
+        assertThat(offset).isEqualTo(Duration.ofDays(11).toNanos());
+    }
+
+    @Test
+    void dadoTaxaQueNaoDivideOSegundo_quandoAgendar_deveArredondarParaBaixoComoADivisaoExata() {
+        // Given / When / Then: o evento 5 a 3/s sai em 5/3 s = 1.666.666.666 ns, e 1,5 s a 3/s dá 4 eventos
+        assertThat(PacedPublisher.offsetNanos(5, 3)).isEqualTo(1_666_666_666L);
+        assertThat(PacedPublisher.eventCount(3, Duration.ofMillis(1_500))).isEqualTo(4);
+    }
+
     private record Send(long nanoTime, ExperimentTopic topic, ServiceOrderEvent event) {
     }
 

@@ -18,6 +18,8 @@ dependencies {
     // Unitários: sem Spring, só JUnit, Mockito e AssertJ
     testImplementation(testFixtures(project(":event-contract")))
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    // Os buckets do histograma só existem num registry com percentis agregáveis: o SimpleMeterRegistry não os gera
+    testImplementation("io.micrometer:micrometer-registry-prometheus")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
     // Integração: endpoints com slice (@WebMvcTest), sem Kafka

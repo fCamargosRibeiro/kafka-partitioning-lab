@@ -43,10 +43,13 @@ Seams confirmados com o usuário: `PacedPublisher.publish(topics, generator, rat
 
 Regras: R15, R16, R29. Critérios: CA5, CA6.
 
-- [ ] Teste (vermelho): um registro com timestamp conhecido, processado com relógio controlado, gera no timer exatamente `fim − timestamp`. Um timestamp negativo não gera amostra.
-- [ ] Teste (vermelho): o registro publica buckets de `experiment.event.latency` com limite finito acima de 10 min.
-- [ ] Implementação: `ServiceOrderMetrics` recebe um `Clock` e o timestamp do registro, e o timer tem histograma com `maximumExpectedValue` de 30 min.
+Seams confirmados com o usuário: `ServiceOrderService.handle(topic, record)`, com `Clock.fixed` e registro de timestamp conhecido, e o timer do `ServiceOrderMetrics` num registry. Os dois em testes unitários, sem Spring.
 
+- [x] Teste (vermelho): um registro com timestamp conhecido, processado com relógio controlado, gera no timer exatamente `fim − timestamp`. Um timestamp negativo não gera amostra. Falhou na asserção: a latência ainda vinha do `producedAt` (4 ms contra 1.500 ms), e o registro sem timestamp gerava amostra.
+- [x] Teste (vermelho): o registro publica buckets de `experiment.event.latency` com limite finito acima de 10 min. O teste usa o `PrometheusMeterRegistry` e lê o texto do scrape, como o `/actuator/prometheus`. O `SimpleMeterRegistry` não gera buckets de histograma de percentis (não tem percentis agregáveis), por isso o `micrometer-registry-prometheus`, que já era `runtimeOnly`, passou a valer também nos testes unitários. Falhou na asserção sem a configuração do histograma.
+- [x] Implementação: `ServiceOrderMetrics` recebe um `Clock` (bean `Clock.systemUTC()` no `ServiceOrderKafkaConfig`) e o timestamp do registro, e o timer tem histograma com `maximumExpectedValue` de 30 min.
+- [x] Correções da revisão: o teste de buckets passou a verificar os três braços, como pede o CA6 (passou de primeira, porque a configuração já valia para todos). No `PacedPublisher` da T3, a contagem de eventos e o instante agendado estouravam o `long` com taxa alta e duração longa (10.000/s por 30 dias publicava 0 eventos). As duas contas separam segundos e resto, e os testes de regressão chamam `eventCount` e `offsetNanos` direto, porque o loop não chega a esses índices num teste. A diferença de relógio entre producer e consumer não foi tratada: a spec assume os dois na mesma máquina.
+- [x] `gradlew.bat check --rerun-tasks` com Docker: 53 testes, 0 falhas, 0 pulados, com os 2 testes de componente executados.
 ## T5. Percentis, máximo e pico de fila no status
 
 Regras: R17, R18. Critério: CA7.
