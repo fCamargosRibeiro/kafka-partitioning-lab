@@ -51,7 +51,7 @@ export PROCESSING_COST=${PROCESSING_COST:-500ms} CONCURRENCY=$THREADS \
 
 # Espera a app responder (até 90 s); se ela não subir, aborta mostrando o fim do log
 wait_health() {
-  for i in $(seq 1 90); do curl -sf localhost:$1/actuator/health >/dev/null && return 0; sleep 1; done
+  for i in $(seq 1 90); do curl -sf -m 5 localhost:$1/actuator/health >/dev/null && return 0; sleep 1; done
   echo "a app na porta $1 não subiu; fim do log:"; tail -20 "$2"; exit 1
 }
 
@@ -77,9 +77,10 @@ assignment() {
     | awk '$1 ~ /^partitioning-lab\./ && $7 != "-" && $7 != "" {print $1, $3, $7}' | sort
 }
 
-# Uma linha "braço totalLag totalEvents maxPartitionLag processed" por braço, lida do /experiment/status
+# Uma linha "braço totalLag totalEvents maxPartitionLag processed" por braço, lida do /experiment/status.
+# Todo curl ao consumer tem -m (5 s; 60 s no start, que sobe os 300 listeners): um consumer que aceita a conexão e não responde travaria a espera para sempre
 arm_status() {
-  curl -s localhost:8080/experiment/status | parse_arm_status
+  curl -s -m 5 localhost:8080/experiment/status | parse_arm_status
 }
 
 # Na saída, por erro ou no fim: nada desta rodada fica rodando. Um consumer esquecido na 8080 responderia
@@ -88,7 +89,7 @@ cleanup() {
   [ -n "${SAMPLER_PID:-}" ] && kill "$SAMPLER_PID" 2>/dev/null
   [ -n "${PRODUCER_PID:-}" ] && kill "$PRODUCER_PID" 2>/dev/null
   if [ -n "${APP_PID:-}" ] && kill -0 "$APP_PID" 2>/dev/null; then
-    curl -s -X POST localhost:8080/actuator/shutdown >/dev/null 2>&1
+    curl -s -m 5 -X POST localhost:8080/actuator/shutdown >/dev/null 2>&1
     for i in $(seq 1 30); do kill -0 "$APP_PID" 2>/dev/null || return 0; sleep 1; done
     kill "$APP_PID" 2>/dev/null
   fi
@@ -108,7 +109,7 @@ java -jar "$PRODUCER_JAR" --duration=0s > "$LOGS/producer-reset.log" 2>&1 \
 java -jar "$JAR" > "$LOGS/app1.log" 2>&1 &
 APP_PID=$!
 wait_health 8080 "$LOGS/app1.log"
-curl -sf -X POST "localhost:8080/experiment/start?group=all" >/dev/null || { echo "o start com group=all falhou"; exit 1; }
+curl -sf -m 60 -X POST "localhost:8080/experiment/start?group=all" >/dev/null || { echo "o start com group=all falhou"; exit 1; }
 
 # 4. Atribuição estável: as 100 partições de cada braço com dono e sem mudança por 10 s
 EXPECTED=$(( 3 * 100 )); LAST=""; SINCE=$(date +%s); ASSIGN_START=$SINCE
@@ -130,6 +131,9 @@ java -jar "$PRODUCER_JAR" --reset-topics=false --rate="$RATE" --duration="$DURAT
 PRODUCER_PID=$!
 # O início da produção é a linha "Carga:" do log, depois da subida da JVM
 for i in $(seq 1 60); do grep -q "Carga:" "$LOGS/producer.log" && break; sleep 0.5; done
+# Sem a linha, o T0 abaixo não é o início real da produção, e o eixo do lag.csv fica deslocado
+grep -q "Carga:" "$LOGS/producer.log" \
+  || echo "aviso: o producer não logou 'Carga:' em 30 s; o tempo do lag.csv pode estar deslocado" | tee -a "$RESULTS/producer.txt"
 T0=$(date +%s)
 echo "segundos,braco,totalLag,maxPartitionLag" > "$RESULTS/lag.csv"
 (
@@ -142,6 +146,8 @@ echo "segundos,braco,totalLag,maxPartitionLag" > "$RESULTS/lag.csv"
 SAMPLER_PID=$!
 wait $PRODUCER_PID; PRODUCER_EXIT=$?
 PRODUCER_END=$(date +%s)
+# Na mesma escala do lag.csv: o Comparativo.java marca este instante no gráfico
+echo "fim da produção em $(( PRODUCER_END - T0 ))s" >> "$RESULTS/producer.txt"
 grep -E "partições usadas" "$LOGS/producer.log" | sed -E 's/^.*(service-orders\.)/\1/' >> "$RESULTS/producer.txt"
 [ "$PRODUCER_EXIT" -eq 0 ] || echo "producer terminou com erro (código $PRODUCER_EXIT); ver $LOGS/producer.log" >> "$RESULTS/producer.txt"
 
@@ -151,8 +157,8 @@ declare -A TAIL; DONE=0
 while true; do
   ELAPSED=$(( $(date +%s) - PRODUCER_END ))
   # Sem o status, nenhum braço terminaria: com o consumer fora do ar, a espera iria até o limite sem aviso
-  if ! STATUS=$(curl -sf localhost:8080/experiment/status); then
-    if ! curl -sf localhost:8080/actuator/health >/dev/null; then
+  if ! STATUS=$(curl -sf -m 5 localhost:8080/experiment/status); then
+    if ! curl -sf -m 5 localhost:8080/actuator/health >/dev/null; then
       echo "o consumer parou de responder durante a cauda (${ELAPSED}s depois da produção); ver $LOGS/app1.log" \
         | tee -a "$RESULTS/producer.txt"
       break
@@ -174,14 +180,14 @@ kill $SAMPLER_PID 2>/dev/null; wait $SAMPLER_PID 2>/dev/null
 for arm in $ARMS; do [ -n "${TAIL[$arm]:-}" ] && echo "$arm ${TAIL[$arm]}"; done > "$RESULTS/tailSeconds.txt"
 
 # Resultado: status de cada braço e mensagens processadas por thread (instância, thread, total)
-curl -s localhost:8080/experiment/status > "$RESULTS/status.json"
-curl -sf localhost:8080/actuator/prometheus 2>/dev/null | grep -E '^spring_kafka_listener_seconds_count\{' \
+curl -s -m 5 localhost:8080/experiment/status > "$RESULTS/status.json"
+curl -sf -m 5 localhost:8080/actuator/prometheus 2>/dev/null | grep -E '^spring_kafka_listener_seconds_count\{' \
   | sed -E 's/.*name="([^"]*)".*result="([^"]*)".* ([0-9.E]+)$/\1 \2 \3/' \
   | awk '$2=="success"{printf "8080 %s %d\n", $1, $3}' | sort -k2,2V > "$RESULTS/threads.txt"
 
 # Encerramento gracioso: os consumers saem do group antes de a JVM terminar
-curl -s -X POST localhost:8080/actuator/shutdown >/dev/null 2>&1
-while curl -s -o /dev/null localhost:8080/actuator/health; do sleep 1; done
+curl -s -m 5 -X POST localhost:8080/actuator/shutdown >/dev/null 2>&1
+while curl -s -m 5 -o /dev/null localhost:8080/actuator/health; do sleep 1; done
 
 echo "== $BATTERY: $SCENARIO (RATE=$RATE DURATION=$DURATION PROCESSING_COST=$PROCESSING_COST)"
 cat "$RESULTS/producer.txt"

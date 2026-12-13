@@ -119,8 +119,14 @@ Seam: o próprio dashboard, verificado no Grafana e no Prometheus do `compose.ya
 
 Regras: R24, R25. Critério: CA9 (comparativo).
 
-- [ ] Teste do parser, com o gerador executado sobre uma pasta de exemplo: lê os cinco arquivos, encerra nomeando o arquivo ausente ou a linha inválida, e mostra "—" para um braço sem eventos.
-- [ ] `comparativo.md` com as colunas do R24 e `comparativo.gif` com eixos fixos, legenda, rótulos diretos, linha de fim da produção e as cores da paleta em ordem fixa.
+Seam: o gerador executado sobre a pasta de exemplo `scripts/testdata/comparativo/100-uniform` e sobre variações dela, em `scripts/comparativo-test.sh`. Como o `scenario-functions-test.sh`, ele fica fora do `gradlew check` e roda com `bash`.
+
+- [x] Teste (vermelho): `comparativo.md` igual ao `comparativo-esperado.md` escrito à mão, GIF animado (`GIF89a` com `NETSCAPE2.0`), cada um dos cinco arquivos ausente encerrando com o nome dele, uma linha inválida em cada arquivo encerrando com o arquivo e a linha, "—" nos percentis de um braço sem eventos e "> limite" num braço fora do `tailSeconds.txt` com `TIMEOUT`. Falhou nos 14 casos, porque o `Comparativo.java` não existia.
+- [x] Implementação: `scripts/Comparativo.java`, executado como arquivo-fonte e sem dependências (regex sobre os formatos do script). A tabela tem uma coluna por braço. Latência abaixo de 1 s fica em ms, e acima em segundos com uma casa.
+- [x] `comparativo.gif` animado: as linhas crescem com eixos fixos (até 120 quadros, 100 ms cada, e 4 s no último), com legenda, rótulos diretos na ponta (afastados quando se sobrepõem, com uma marquinha da cor do braço), linha de fim da produção e o relógio da rodada. As cores são os slots 1–3 da paleta categórica clara da skill (azul, laranja e água), na ordem do `ExperimentTopic`. O validador da paleta não rodou, porque não há Node na máquina; o `palette.md` da skill dá esses três slots como aprovados par a par. Conferido quadro a quadro em PNG.
+- [x] O fim da produção não estava em nenhum dos cinco arquivos: o script passa a gravar `fim da produção em Ns` no `producer.txt`, na escala do `lag.csv`.
+- [x] Fumaça `RATE=20 DURATION=30s` seguida do gerador: tabela e GIF gerados com os dados reais (P99 de 515 ms no `round-robin`, 2,3 s no `by-type-status` e 33,5 s no `kafka-default`). A pasta da fumaça foi apagada.
+- [x] `gradlew.bat check` com Docker: 71 testes, 0 falhas, 0 pulados. `scenario-functions-test.sh` e `comparativo-test.sh` passam.
 
 ## T10. Rodada de 10 min e README
 

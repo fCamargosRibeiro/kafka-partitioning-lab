@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Testes do Comparativo.java, executado sobre a pasta de exemplo em scripts/testdata/comparativo e sobre variações
+# dela. Uso: scripts/comparativo-test.sh (sai com 1 se algum falhar)
+set -u
+HERE=$(cd "$(dirname "$0")" && pwd)
+GENERATOR="$HERE/Comparativo.java"
+EXAMPLE="$HERE/testdata/comparativo/100-uniform"
+EXPECTED="$HERE/testdata/comparativo/comparativo-esperado.md"
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+
+FAILURES=0
+pass() { echo "ok   $1"; }
+fail() { echo "FALHA $1: $2"; FAILURES=$((FAILURES + 1)); }
+
+# Copia o exemplo para uma pasta nova com o mesmo nome (o título da tabela usa o nome da pasta)
+prepare() { local dir="$WORK/$1/100-uniform"; rm -rf "$WORK/$1"; mkdir -p "$dir"; cp "$EXAMPLE"/* "$dir/"; echo "$dir"; }
+generate() { java "$GENERATOR" "$1" > "$WORK/out.txt" 2>&1; }
+
+# 1. Pasta completa: a tabela esperada e um GIF animado
+DIR=$(prepare completo)
+if generate "$DIR"; then
+  if diff -u --strip-trailing-cr "$EXPECTED" "$DIR/comparativo.md" > "$WORK/diff.txt"; then pass "tabela igual à esperada"
+  else fail "tabela igual à esperada" "$(cat "$WORK/diff.txt")"; fi
+  if [ "$(head -c 6 "$DIR/comparativo.gif" 2>/dev/null)" = "GIF89a" ] && grep -aq NETSCAPE2.0 "$DIR/comparativo.gif"; then
+    pass "GIF animado gerado"
+  else fail "GIF animado gerado" "comparativo.gif ausente ou sem animação"; fi
+else
+  fail "pasta completa gera o comparativo" "$(cat "$WORK/out.txt")"
+fi
+
+# 2. Cada um dos cinco arquivos ausente: encerra com erro nomeando o arquivo
+for file in producer.txt threads.txt lag.csv status.json tailSeconds.txt; do
+  DIR=$(prepare "sem-$file"); rm "$DIR/$file"
+  if generate "$DIR"; then fail "sem $file encerra com erro" "terminou com sucesso"
+  elif grep -q "$file" "$WORK/out.txt"; then pass "sem $file encerra nomeando o arquivo"
+  else fail "sem $file encerra nomeando o arquivo" "$(cat "$WORK/out.txt")"; fi
+done
+
+# 3. Linha fora do formato: encerra nomeando o arquivo e a linha
+invalid_line() {
+  local file=$1 line=$2 content=$3 dir
+  dir=$(prepare "invalida-$file")
+  sed -i "${line}s/.*/$content/" "$dir/$file"
+  if generate "$dir"; then fail "$file linha $line inválida encerra com erro" "terminou com sucesso"
+  elif grep -q "$file" "$WORK/out.txt" && grep -q "linha $line" "$WORK/out.txt"; then
+    pass "$file linha $line inválida encerra nomeando arquivo e linha"
+  else fail "$file linha $line inválida encerra nomeando arquivo e linha" "$(cat "$WORK/out.txt")"; fi
+}
+invalid_line producer.txt 4 "service-orders.by-type-status: eventos=muitos"
+invalid_line threads.txt 2 "8080 round-robin-1"
+invalid_line lag.csv 3 "0,by-type-status,abc,0"
+invalid_line lag.csv 1 "tempo,braco,lag"
+invalid_line tailSeconds.txt 3 "kafka-default trinta"
+invalid_line status.json 1 '[{"group":"round-robin","latencyP50Ms":"x"}]'
+
+# 4. Braço sem eventos processados: percentis nulos viram "—"
+DIR=$(prepare sem-eventos)
+sed -i 's/"latencyP50Ms":17300.0,"latencyP95Ms":52000.0,"latencyP99Ms":58100.0,"latencyMaxMs":60250.0/"latencyP50Ms":null,"latencyP95Ms":null,"latencyP99Ms":null,"latencyMaxMs":null/' "$DIR/status.json"
+if generate "$DIR" && grep -q "^| Latência P50 | 503 ms | 1,5 s | — |$" "$DIR/comparativo.md" \
+    && grep -q "^| Latência máxima | 655 ms | 6,3 s | — |$" "$DIR/comparativo.md"; then
+  pass "braço sem eventos mostra — nos percentis"
+else fail "braço sem eventos mostra — nos percentis" "$(cat "$WORK/out.txt"; grep Latência "$DIR/comparativo.md" 2>/dev/null)"; fi
+
+# 5. TIMEOUT: o braço que não zerou o lag aparece como "> limite"
+DIR=$(prepare timeout)
+sed -i '/^kafka-default /d' "$DIR/tailSeconds.txt"; echo TIMEOUT >> "$DIR/producer.txt"
+if generate "$DIR" && grep -q "^| Tempo para zerar o lag depois da produção | 2 s | 4 s | > limite |$" "$DIR/comparativo.md"; then
+  pass "braço com TIMEOUT mostra > limite"
+else fail "braço com TIMEOUT mostra > limite" "$(cat "$WORK/out.txt"; grep zerar "$DIR/comparativo.md" 2>/dev/null)"; fi
+
+# 6. Latência que arredonda para 1000 ms aparece em segundos, como 1000 ms
+DIR=$(prepare fronteira-segundo)
+sed -i 's/"latencyP99Ms":612.0/"latencyP99Ms":999.7/' "$DIR/status.json"
+if generate "$DIR" && grep -q "^| Latência P99 | 1,0 s | 6,0 s | 58,1 s |$" "$DIR/comparativo.md"; then
+  pass "latência de 999,7 ms aparece como 1,0 s"
+else fail "latência de 999,7 ms aparece como 1,0 s" "$(cat "$WORK/out.txt"; grep P99 "$DIR/comparativo.md" 2>/dev/null)"; fi
+
+# 7. Só a amostra de t=0 e fim da produção em 0 s: o eixo X ainda tem largura e o GIF é gerado
+DIR=$(prepare so-t0)
+sed -i '/^[1-9]/d' "$DIR/lag.csv"; sed -i 's/^fim da produção em .*/fim da produção em 0s/' "$DIR/producer.txt"
+if generate "$DIR" && [ "$(head -c 6 "$DIR/comparativo.gif" 2>/dev/null)" = "GIF89a" ]; then
+  pass "rodada só com t=0 gera o GIF"
+else fail "rodada só com t=0 gera o GIF" "$(cat "$WORK/out.txt")"; fi
+
+[ "$FAILURES" -eq 0 ] && echo "todos os testes passaram" || { echo "$FAILURES teste(s) falharam"; exit 1; }

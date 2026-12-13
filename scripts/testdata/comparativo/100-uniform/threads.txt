@@ -1,0 +1,9 @@
+8080 round-robin-0 6
+8080 round-robin-1 6
+8080 round-robin-2 6
+8080 by-type-status-0 0
+8080 by-type-status-1 38
+8080 by-type-status-2 12
+8080 kafka-default-0 0
+8080 kafka-default-1 76
+8080 kafka-default-2 5
