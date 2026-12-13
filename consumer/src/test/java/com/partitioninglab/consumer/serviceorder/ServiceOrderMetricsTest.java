@@ -41,4 +41,19 @@ class ServiceOrderMetricsTest {
                     .anyMatch(bound -> Double.parseDouble(bound) > 600);
         }
     }
+
+    @Test
+    void dadoLatenciaDeUmStartAnterior_quandoZerarOBraco_deveEsvaziarSoOsPercentisDele() {
+        // Given
+        long oneSecondAgo = NOW.minusSeconds(1).toEpochMilli();
+        metrics.recordProcessed(ExperimentTopic.ROUND_ROBIN, 0, oneSecondAgo);
+        metrics.recordProcessed(ExperimentTopic.KAFKA_DEFAULT, 0, oneSecondAgo);
+
+        // When
+        metrics.resetLatency(ExperimentTopic.ROUND_ROBIN);
+
+        // Then
+        assertThat(metrics.latency(ExperimentTopic.ROUND_ROBIN)).isEmpty();
+        assertThat(metrics.latency(ExperimentTopic.KAFKA_DEFAULT)).isPresent();
+    }
 }

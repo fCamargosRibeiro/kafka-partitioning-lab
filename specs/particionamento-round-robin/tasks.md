@@ -54,10 +54,19 @@ Seams confirmados com o usuário: `ServiceOrderService.handle(topic, record)`, c
 
 Regras: R17, R18. Critério: CA7.
 
-- [ ] Teste (vermelho): com valores conhecidos, P50, P95 e P99 ficam a até 1% do percentil exato, e o máximo é exato. Sem amostras, os campos são `null`.
-- [ ] Teste (vermelho): o `DrainMonitor` guarda em `maxPartitionLagPeak` o maior `maxPartitionLag` desde o start, mesmo depois de o lag cair. Um novo start zera o pico.
-- [ ] Implementação: percentis acumulados desde o start, com erro de no máximo 1% e sem janela, e os campos novos no `ArmStatusResponse`.
-- [ ] `CODING_STANDARDS` §8: incluir os campos de latência entre os campos nulos do contrato JSON.
+Seams confirmados com o usuário: `LatencyRecorder` (percentis e máximo) e `DrainMonitor.status()`/`monitor()`, no `DrainMonitorTest` existente. Os dois em testes unitários, sem Spring. Os percentis vêm do HdrHistogram, por escolha do usuário (spec D9).
+
+- [x] Teste (vermelho): com valores conhecidos (1..10.000 ms), P50, P95 e P99 ficam a até 1% do percentil exato por posição, e o máximo é exato, inclusive quando não cai no limite de um bucket. Sem amostras, o snapshot é vazio. Falhou na compilação, porque o `LatencyRecorder` não existia.
+- [x] Teste (vermelho): o status traz os percentis e o máximo do `ServiceOrderComponent.latency(topic)`, e `null` sem amostras. Falhou na compilação, porque o status ainda não tinha os campos.
+- [x] Teste (vermelho): uma latência negativa (timestamp à frente do relógio do consumer) é ignorada, como no timer. Falhou com a exceção do HdrHistogram para valor negativo, que derrubaria o processamento da mensagem.
+- [x] Teste (vermelho): o `DrainMonitor` guarda em `maxPartitionLagPeak` o maior `maxPartitionLag` desde o start, mesmo depois de o lag cair. Um novo start zera o pico, e o lag antes do start não conta. Falhou na compilação, porque o campo não existia.
+- [x] Implementação: um `LatencyRecorder` por braço no `ServiceOrderMetrics` (`SynchronizedHistogram` com 2 dígitos significativos e máximo exato à parte), `latency(topic)` no `ServiceOrderComponent` com o record `LatencySnapshot` no `api/`, e os cinco campos novos no fim do `ArmStatusResponse`.
+- [x] `CODING_STANDARDS` §8: os campos de latência entraram entre os campos nulos do contrato JSON.
+- [x] Correções do code review (2026-12-13), cada uma com teste de regressão que falhou antes:
+  - P99 acima do máximo e percentis fora de ordem: o `LatencyRecorder` troca o `SynchronizedHistogram` + `AtomicLong` por um `Histogram` e um máximo sob o mesmo lock, e limita cada percentil ao máximo exato. Falhou com todas as amostras em 10.001 ms (P99 no topo do bucket, acima do máximo).
+  - Latência sem zerar num novo start, ao contrário do pico e do drain: um container parado por erro pode receber outro start, e o R17 conta "desde o start do braço". O `markStarted` do `DrainMonitor` chama o novo `ServiceOrderComponent.resetLatency(topic)`. Falhou na verificação da chamada e no snapshot vazio depois do reset.
+  - Pico com lag de antes do start: o `refresh()` captura o `startedAt` antes de ler os offsets e só atualiza o pico se ele ainda for o mesmo, sob o lock do `markStarted`. Falhou com um start no meio da leitura (pico 5.000 em vez de 0).
+- [x] `gradlew.bat check` com Docker: 67 testes, 0 falhas, 0 pulados, com os 2 testes de componente executados.
 
 ## T6. Teste de componente com os três braços
 

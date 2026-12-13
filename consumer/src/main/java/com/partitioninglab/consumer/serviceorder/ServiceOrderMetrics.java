@@ -1,5 +1,6 @@
 package com.partitioninglab.consumer.serviceorder;
 
+import com.partitioninglab.consumer.serviceorder.api.LatencySnapshot;
 import com.partitioninglab.serviceorder.api.ExperimentTopic;
 import com.partitioninglab.serviceorder.api.Topics;
 import io.micrometer.core.instrument.Counter;
@@ -11,6 +12,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Métricas do lado do processamento. A tag {@code group} é o braço ({@code round-robin}, {@code by-type-status}
@@ -28,11 +30,14 @@ class ServiceOrderMetrics {
 
     private final Map<ExperimentTopic, Counter[]> processed = new EnumMap<>(ExperimentTopic.class);
     private final Map<ExperimentTopic, Timer> latency = new EnumMap<>(ExperimentTopic.class);
+    // Percentis do status: acumulados desde o start, ao contrário do timer, que o Prometheus lê por janela
+    private final Map<ExperimentTopic, LatencyRecorder> latencyRecorders = new EnumMap<>(ExperimentTopic.class);
     private final Clock clock;
 
     ServiceOrderMetrics(MeterRegistry registry, Clock clock) {
         this.clock = clock;
         for (ExperimentTopic topic : ExperimentTopic.values()) {
+            latencyRecorders.put(topic, new LatencyRecorder());
             Counter[] counters = new Counter[Topics.PARTITIONS];
             for (int partition = 0; partition < Topics.PARTITIONS; partition++) {
                 counters[partition] = Counter.builder("experiment.events.processed")
@@ -61,7 +66,17 @@ class ServiceOrderMetrics {
         if (recordTimestampMillis < 0) {
             return;
         }
-        latency.get(topic).record(Duration.ofMillis(clock.millis() - recordTimestampMillis));
+        long latencyMillis = clock.millis() - recordTimestampMillis;
+        latency.get(topic).record(Duration.ofMillis(latencyMillis));
+        latencyRecorders.get(topic).record(latencyMillis);
+    }
+
+    Optional<LatencySnapshot> latency(ExperimentTopic topic) {
+        return latencyRecorders.get(topic).snapshot();
+    }
+
+    void resetLatency(ExperimentTopic topic) {
+        latencyRecorders.get(topic).reset();
     }
 
     long processedCount(ExperimentTopic topic) {

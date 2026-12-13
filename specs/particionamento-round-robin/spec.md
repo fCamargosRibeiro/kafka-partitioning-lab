@@ -42,6 +42,7 @@ Registradas aqui para não depender da conversa:
 - D6. O script, o dashboard e um gerador de comparativo (GIF e tabela) fazem parte da entrega.
 - D7. A comparação usa uma única instância do consumer. O cenário com segunda instância (rebalance) fica fora desta spec.
 - D8. A branch é `particionamento-round-robin`, criada a partir da `main`.
+- D9. Os percentis do status (R17) vêm do HdrHistogram 2.2.2, com 2 dígitos significativos (erro relativo de até 1%). A biblioteca já estava no classpath de runtime do consumer, trazida pelo Micrometer, e passa a ser declarada explicitamente, na mesma versão. Escolha do usuário na T5 (2026-12-12), no lugar de um histograma próprio.
 
 ## Invariantes
 
