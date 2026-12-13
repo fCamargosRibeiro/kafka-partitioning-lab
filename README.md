@@ -55,19 +55,79 @@ Neste experimento, o lote menor não custa requisições a mais ao broker. Com `
 
 ### Rodada com três braços
 
-A primeira rodada contínua, antes do `kafka-default-small-batch`, teve os mesmos parâmetros e os mesmos três primeiros braços. Os números ficaram próximos aos da rodada de quatro braços. Os arquivos estão em [`docs/results/round-robin-continuo/100-uniform/`](docs/results/round-robin-continuo/100-uniform/), com o [GIF](docs/results/round-robin-continuo/100-uniform/comparativo.gif).
+A primeira rodada contínua, antes do `kafka-default-small-batch`, teve os mesmos parâmetros e os três primeiros braços, e a rodada de quatro braços repetiu os números dela. Os arquivos estão em [`docs/results/round-robin-continuo/100-uniform/`](docs/results/round-robin-continuo/100-uniform/).
 
-| | round-robin | by-type-status | kafka-default |
-|---|---|---|---|
-| Partições usadas | 100/100 | 29/100 | 100/100 |
-| Fator máx/média | 1,00 | 6,79 | 2,00 |
-| Eventos por thread (mín–máx) | 600–600 | 0–4.073 | 148–1.198 |
-| Maior fila numa partição | 1 | 2.975 | 668 |
-| Latência P50 | 515 ms | 220,2 s | 29,4 s |
-| Latência P95 | 527 ms | 436,2 s | 101,9 s |
-| Latência P99 | 531 ms | 1.253,4 s | 181,2 s |
-| Latência máxima | 663 ms | 1.474,8 s | 293,8 s |
-| Tempo para zerar o lag depois da produção | 1 s | 1.476 s | 131 s |
+## Resultado: drain com pré-carga
+
+A mesma pergunta num cenário diferente: em vez de uma fila que se forma ao longo do tempo, um backlog pronto. O producer publica 100 mil eventos em cada tópico com o consumer parado (2.000 eventos/s durante 50 s), e o start mede quanto cada braço leva para zerar o lag. Cada mensagem custa 5 ms. São os cenários da [bateria anterior](#bateria-anterior-drain-com-pré-carga-balanced-x-by-type-status), agora com os quatro braços: 15 rodadas, uma por cenário, numa máquina só. Os arquivos estão em `docs/results/drain-quatro-bracos-classic/`, `drain-quatro-bracos-kip848-heartbeat-1s/` e `drain-quatro-bracos-kip848-heartbeat-5s/`.
+
+No drain, o piso de cada braço é a thread mais carregada × 5 ms: uma thread processa no máximo 200 mensagens/s. A estabilização vai do start até a última mudança de atribuição de partições (`assignmentSettledSeconds`).
+
+**1. Protocolo clássico** (`CooperativeStickyAssignor`). Drain em segundos, com a estabilização entre parênteses:
+
+| Threads | Distribuição | round-robin | by-type-status | kafka-default | kafka-default-small-batch |
+|---|---|---|---|---|---|
+| 10 | uniform | 53,6 (0,3) | 88,7 (0,3) | 62,9 (6,6) | 55,0 (0,3) |
+| 10 | skewed | 53,2 (0,4) | 100,6 (0,3) | 60,9 (0,3) | 54,6 (0,3) |
+| 50 | uniform | 12,4 (1,2) | 37,8 (1,6) | 24,3 (7,7) | 13,5 (1,2) |
+| 50 | skewed | 12,2 (1,1) | 76,5 (7,7) | 19,2 (1,2) | 13,6 (1,3) |
+
+Mensagens na thread mais carregada, com as threads ociosas entre parênteses:
+
+| Threads | Distribuição | round-robin | by-type-status | kafka-default | kafka-default-small-batch |
+|---|---|---|---|---|---|
+| 10 | uniform | 10.000 (0) | 16.812 (0) | 11.370 (0) | 10.415 (0) |
+| 10 | skewed | 10.000 (0) | 19.038 (0) | 11.486 (0) | 10.314 (0) |
+| 50 | uniform | 2.000 (0) | 6.766 (25) | 3.059 (0) | 2.294 (0) |
+| 50 | skewed | 2.000 (0) | 12.998 (24) | 3.309 (0) | 2.278 (0) |
+
+- **`round-robin`: o piso exato.** Cada partição tem 1.000 mensagens, e cada thread recebe exatamente 100/N partições: 10.000 mensagens com 10 threads (piso de 50 s) e 2.000 com 50 (piso de 10 s). O drain fica 6 a 24% acima do piso. São os mesmos números do `balanced` da bateria anterior (53,7 / 53,3 / 12,3 / 12,3 s): num drain, espalhar sem chave ou com uma chave de alta cardinalidade dá no mesmo.
+- **`kafka-default-small-batch`: quase o piso.** Na pré-carga, o fator máx/média ficou entre 1,17 e 1,30. A thread mais carregada recebeu de 3 a 15% a mais que no round-robin, e o drain ficou pouco mais de 1 s acima.
+- **`kafka-default`: as rajadas pesam com mais threads.** A 2.000 eventos/s, o sticky usou as 100 partições, mas com fator entre 1,71 e 2,28. Com 10 threads, cada thread soma 10 partições e as diferenças se compensam: drain 14 a 17% acima do round-robin. Com 50 threads, cada thread tem 2 partições, a mais cheia pesa, e o drain foi 1,6 a 2,0 vezes o do round-robin.
+- **`by-type-status`: o teto de paralelismo.** Com 29 partições ocupadas, metade das 50 threads não recebe nada, e o drain não cai abaixo da partição mais cheia: 6.731 mensagens (~34 s) na distribuição uniforme e 12.133 (~61 s) na enviesada, com qualquer número de threads.
+
+**2. Protocolo do KIP-848** (`GROUP_PROTOCOL=consumer`, assignor `uniform` do broker), com o heartbeat padrão do broker (5 s) e com 1 s. Drain em segundos, heartbeat 5 s → 1 s:
+
+| Threads | Distribuição | round-robin | by-type-status | kafka-default | kafka-default-small-batch |
+|---|---|---|---|---|---|
+| 10 | uniform | 68,5 → 57,8 | 121,5 → 75,5 | 76,0 → 64,0 | 70,6 → 59,1 |
+| 10 | skewed | 63,6 → 57,4 | 136,5 → 145,5 | 74,7 → 65,5 | 70,9 → 58,5 |
+| 50 | uniform | 27,1 → 16,8 | 53,4 → 60,0 | 27,5 → 21,3 | 29,8 → 17,0 |
+| 50 | skewed | 28,3 → 16,8 | 139,2 → 90,7 | 35,4 → 22,2 | 31,1 → 19,4 |
+
+Estabilização em segundos, heartbeat 5 s → 1 s:
+
+| Threads | Distribuição | round-robin | by-type-status | kafka-default | kafka-default-small-batch |
+|---|---|---|---|---|---|
+| 10 | uniform | 10,8 → 4,0 | 10,7 → 3,9 | 11,0 → 4,9 | 10,5 → 3,3 |
+| 10 | skewed | 5,6 → 3,5 | 10,6 → 5,1 | 10,4 → 3,4 | 10,5 → 3,3 |
+| 50 | uniform | 12,8 → 6,4 | 13,8 → 7,3 | 9,6 → 6,5 | 16,2 → 4,9 |
+| 50 | skewed | 15,5 → 4,8 | 17,6 → 6,6 | 13,1 → 6,7 | 15,3 → 8,7 |
+
+Mensagens na thread mais carregada do `by-type-status`, heartbeat 5 s / 1 s: 20.022 / 13.382 (10 threads, uniforme), 22.778 / 26.906 (10, enviesada), 6.731 / 10.101 (50, uniforme) e 23.853 / 16.017 (50, enviesada). Nos outros três braços, a thread mais carregada ficou perto do clássico.
+
+O padrão da bateria anterior se repete com os quatro braços. A atribuição avança a cada heartbeat: com 5 s, os groups levaram ~6–18 s para estabilizar; com 1 s, ~3–9 s. Esse tempo entra direto no drain dos braços bem distribuídos: com 50 threads, o round-robin caiu de ~28 s para 16,8 s e continua acima dos ~12 s do clássico, que estabiliza em ~1 s. No `by-type-status`, quem manda é a sorte do assignor do broker, que não conhece a carga das partições: com heartbeat de 1 s e 10 threads enviesada, ele juntou 26.906 mensagens numa thread, e o drain foi de 145,5 s, pior que com 5 s.
+
+**3. Rebalance no meio do drain.** 10 threads, distribuição uniforme, e uma segunda instância (mais 10 threads em cada braço) ligada em t+25 s:
+
+| Protocolo | Braço | Sem a 2ª instância (s) | Com a 2ª instância (s) | Mensagens 8080 / 8081 |
+|---|---|---|---|---|
+| clássico | `round-robin` | 53,6 | 54,2 | 50.000 / 50.000 |
+| clássico | `by-type-status` | 88,7 | 71,9 | 57.699 / 42.301 |
+| clássico | `kafka-default` | 62,9 | 60,9 | 53.135 / 46.865 |
+| clássico | `kafka-default-small-batch` | 55,0 | 55,1 | 49.977 / 50.023 |
+| KIP-848, heartbeat 5 s | `round-robin` | 68,5 | 60,1 | 56.000 / 44.000 |
+| KIP-848, heartbeat 5 s | `by-type-status` | 121,5 | 86,9 | 65.743 / 34.257 |
+| KIP-848, heartbeat 5 s | `kafka-default` | 76,0 | 66,5 | 54.726 / 45.274 |
+| KIP-848, heartbeat 5 s | `kafka-default-small-batch` | 70,6 | 61,1 | 55.780 / 44.220 |
+| KIP-848, heartbeat 1 s | `round-robin` | 57,8 | 55,2 | 64.000 / 36.000 |
+| KIP-848, heartbeat 1 s | `by-type-status` | 75,5 | 96,0 | 71.790 / 28.210 |
+| KIP-848, heartbeat 1 s | `kafka-default` | 64,0 | 56,2 | 65.746 / 34.254 |
+| KIP-848, heartbeat 1 s | `kafka-default-small-batch` | 59,1 | 54,9 | 65.629 / 34.371 |
+
+No clássico, o `round-robin` e o `kafka-default-small-batch` **não ganharam nada**, como o `balanced` na bateria anterior, e o `kafka-default` ganhou só 2 s. No `round-robin`, a instância nova fez exatamente metade das mensagens, e o drain ficou igual (53,6 s → 54,2 s). O `CooperativeStickyAssignor` deixa com cada consumer antigo metade das partições que ele tinha, e as que ficam já estavam drenadas: o backlog vai inteiro para a instância nova, e a capacidade total não muda. O `by-type-status` ganhou porque as partições quentes se espalharam por 20 threads (a mais carregada caiu de 16.812 para 10.151 mensagens). No KIP-848, a instância nova pegou de 28 a 45% das mensagens, e quase todos os braços ganharam alguns segundos. A exceção foi o `by-type-status` com heartbeat de 1 s, que piorou: o assignor juntou 17.117 mensagens numa thread.
+
+Ressalvas: cada cenário rodou uma vez, e entre rodadas idênticas o drain variou até ~10% na bateria anterior. A estabilização do clássico às vezes leva 6 a 8 s num dos groups, sem preferência de braço (aqui, o `kafka-default` com 10 e 50 threads uniforme e o `by-type-status` com 50 threads enviesada). A distribuição do sticky depende da taxa: a pré-carga foi a 2.000 eventos/s, e não aos 100 eventos/s da rodada contínua.
 
 ## Quando o round-robin não serve
 
@@ -117,16 +177,23 @@ Uma rodada inteira com o script, que grava o resultado em `docs/results/` e os l
 docker compose up -d
 RATE=100 DURATION=10m scripts/run-scenario.sh 100 uniform     # a rodada do resultado acima (~35 min no total)
 java scripts/Comparativo.java docs/results/continuo-quatro-bracos/100-uniform   # comparativo.md e comparativo.gif
+
+MODE=drain scripts/run-scenario.sh 10 uniform              # drain com pré-carga, protocolo clássico (~3 min)
+MODE=drain scripts/run-scenario.sh 10 uniform 20           # o mesmo, com uma segunda instância ligada em t+20 s
 ```
 
 O script gera os jars, espera os groups ficarem vazios, recria os tópicos, sobe o consumer e faz o start com `group=all`. Depois ele espera as 400 partições terem dono e ficarem estáveis por 10 s, roda o producer e espera o lag de todos os braços zerar, até `DURATION` + 30 min. A lista de braços fica no `scripts/scenario-functions.sh`. Por fim, coleta os resultados e encerra o consumer de forma graciosa.
 
+Com `MODE=drain`, o script recria os tópicos e publica a pré-carga com o consumer parado, sobe o consumer, faz o start com `group=all` e espera todos os braços chegarem a `DRAINED`, até 30 min. O terceiro argumento, opcional, liga uma segunda instância do consumer na porta 8081 tantos segundos depois do start, para medir o rebalance; as duas são encerradas de forma graciosa. O drain grava só `producer.txt`, `status.json` e `threads.txt`, este com as threads das duas instâncias. Para o KIP-848 com o heartbeat padrão do Kafka, recrie o broker com `KIP848_HEARTBEAT_MS=5000 docker compose up -d kafka` e volte com `docker compose up -d kafka`.
+
 Variáveis do script:
 - `RATE` (padrão 100): eventos por segundo em cada tópico.
 - `DURATION` (padrão `10m`): tempo de produção, com número e uma unidade (`30s`, `10m`, `1h`).
-- `PROCESSING_COST` (padrão `500ms` no script).
-- `GROUP_PROTOCOL` (`classic` ou `consumer`) e `BATTERY` (nome da pasta; padrão `continuo-quatro-bracos`, com o sufixo do protocolo fora do clássico).
-- Argumentos: `<threads>` (a rodada da spec usa 100) e `<uniform|skewed>`. O terceiro argumento, da segunda instância, não faz parte desta bateria e é recusado.
+- `MODE` (padrão `continuo`): `continuo` ou `drain`.
+- `EVENTS` (padrão 100000) e `PRELOAD_RATE` (padrão 2000), só no drain: eventos por tópico e taxa da pré-carga; `EVENTS` precisa ser múltiplo de `PRELOAD_RATE`.
+- `PROCESSING_COST` (padrão `500ms` no contínuo e `5ms` no drain).
+- `GROUP_PROTOCOL` (`classic` ou `consumer`) e `BATTERY` (nome da pasta; padrão `continuo-quatro-bracos` no contínuo, com o sufixo do protocolo fora do clássico, e `drain-quatro-bracos-<protocolo>` no drain).
+- Argumentos: `<threads>` (a rodada contínua usa 100), `<uniform|skewed>` e, só no drain, os segundos até ligar a segunda instância. No contínuo, o terceiro argumento é recusado.
 
 Arquivos de cada rodada, em `docs/results/<bateria>/<threads>-<distribuição>/`:
 - `producer.txt`: membros nos groups antes da rodada, tempo até a atribuição estabilizar, ocupação de partições de cada tópico, o instante do fim da produção e, se houver, `TIMEOUT`.
@@ -164,7 +231,7 @@ Parâmetros do producer: `--rate` (padrão 100, eventos por segundo em cada tóp
 
 Parâmetros do consumer:
 - `CONCURRENCY` (padrão 10; o script passa o primeiro argumento).
-- `PROCESSING_COST` (padrão `5ms` na aplicação e `500ms` no script).
+- `PROCESSING_COST` (padrão `5ms` na aplicação; o script passa `500ms` no contínuo e `5ms` no drain).
 - `GROUP_PROTOCOL`: `classic` (padrão, `CooperativeStickyAssignor`) ou `consumer`, o protocolo do KIP-848.
 - `KAFKA_BOOTSTRAP_SERVERS` (padrão `localhost:9092`).
 - `SHUTDOWN_ENDPOINT=unrestricted`: libera o `POST /actuator/shutdown`.
@@ -194,7 +261,7 @@ Os testes de componente precisam de Docker. Sem Docker eles são pulados, e o `c
 
 ## Bateria anterior: drain com pré-carga (`balanced` x `by-type-status`)
 
-Antes da produção contínua, o experimento comparava dois braços num drain: o producer publicava 100 mil eventos com o consumer parado, e o start media quanto tempo cada group levava para zerar o lag. O braço `balanced` usava o id da ordem como chave (alta cardinalidade, 100 de 100 partições). Ele saiu do experimento, e os comandos desta bateria (`--events`, `group=both`, o terceiro argumento do script para a segunda instância) não existem mais. Os resultados e as evidências continuam em `docs/results/` e `docs/evidence/`, e o texto abaixo é o registro dessa bateria.
+Antes da produção contínua, o experimento comparava dois braços num drain: o producer publicava 100 mil eventos com o consumer parado, e o start media quanto tempo cada group levava para zerar o lag. O braço `balanced` usava o id da ordem como chave (alta cardinalidade, 100 de 100 partições). Ele saiu do experimento, e os comandos desta bateria (`--events` e `group=both`) não existem mais; o modo drain atual do script ([drain com pré-carga](#resultado-drain-com-pré-carga)) refaz os mesmos cenários com os quatro braços. Os resultados e as evidências continuam em `docs/results/` e `docs/evidence/`, e o texto abaixo é o registro dessa bateria.
 
 O handler pagava 5 ms por mensagem (`PROCESSING_COST=5ms`), com `max.poll.records=100` e ack `BATCH` nos dois braços.
 

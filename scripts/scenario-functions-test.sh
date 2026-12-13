@@ -92,6 +92,54 @@ wait_tail "$WORK/producer.txt" "$(date +%s)" 60 app1.log > /dev/null
 check "consumer fora do ar grava TIMEOUT" "1" "$(grep -c '^TIMEOUT$' "$WORK/producer.txt")"
 check "consumer fora do ar fica marcado" "1" "$CONSUMER_DOWN"
 check "consumer fora do ar é explicado no producer.txt" "1" "$(grep -c 'parou de responder' "$WORK/producer.txt")"
+
+# Modo drain: duração da pré-carga (drain-quatro-bracos R2)
+preload_of() { ( preload_seconds "$1" "$2" ) 2>/dev/null || echo "recusada"; }
+check "100000 a 2000/s dura 50 s"            "50"       "$(preload_of 100000 2000)"
+check "100000 a 3000/s não divide exato"     "recusada" "$(preload_of 100000 3000)"
+check "taxa zero é recusada"                 "recusada" "$(preload_of 100000 0)"
+check "eventos não numéricos são recusados"  "recusada" "$(preload_of muitos 2000)"
+
+# all_drained: todos os braços da lista em DRAINED
+DRAINED_ALL='[{"group":"round-robin","state":"DRAINED"},{"group":"by-type-status","state":"DRAINED"},{"group":"kafka-default","state":"DRAINED"},{"group":"kafka-default-small-batch","state":"DRAINED"}]'
+ONE_RUNNING='[{"group":"round-robin","state":"DRAINED"},{"group":"by-type-status","state":"RUNNING"},{"group":"kafka-default","state":"DRAINED"},{"group":"kafka-default-small-batch","state":"DRAINED"}]'
+drained() { printf '%s' "$1" | all_drained && echo sim || echo não; }
+check "quatro braços DRAINED terminam o drain"  "sim" "$(drained "$DRAINED_ALL")"
+check "um braço RUNNING não termina o drain"    "não" "$(drained "$ONE_RUNNING")"
+check "resposta vazia não termina o drain"      "não" "$(drained "")"
+
+# wait_drain: espera o drain, liga a segunda instância uma vez e grava TIMEOUT no limite
+SECOND_STARTS=0
+start_second_instance() { SECOND_STARTS=$((SECOND_STARTS + 1)); }
+consumer_alive() { return 0; }
+consumer_status() { printf '%s' "$DRAINED_ALL"; }
+: > "$WORK/producer.txt"; LAST_STATUS=""; CONSUMER_DOWN=""
+wait_drain "$WORK/producer.txt" "$(date +%s)" 60 "" app1.log > /dev/null
+check "drain completo não grava TIMEOUT" "0" "$(grep -c '^TIMEOUT$' "$WORK/producer.txt")"
+check "drain completo guarda o último status" "$DRAINED_ALL" "$LAST_STATUS"
+check "sem rebalance a segunda instância não sobe" "0" "$SECOND_STARTS"
+
+# Duas leituras com um braço RUNNING antes do drain; a contagem passa por arquivo porque o $(...) roda num subshell
+echo 0 > "$WORK/reads"
+consumer_status() { local n; n=$(( $(cat "$WORK/reads") + 1 )); echo "$n" > "$WORK/reads"
+  if [ "$n" -le 2 ]; then printf '%s' "$ONE_RUNNING"; else printf '%s' "$DRAINED_ALL"; fi; }
+: > "$WORK/producer.txt"; SECOND_STARTS=0
+wait_drain "$WORK/producer.txt" "$(date +%s)" 60 0 app1.log > /dev/null
+check "com rebalance a segunda instância sobe uma vez" "1" "$SECOND_STARTS"
+check "rebalance com drain completo não grava TIMEOUT" "0" "$(grep -c '^TIMEOUT$' "$WORK/producer.txt")"
+
+consumer_status() { printf '%s' "$ONE_RUNNING"; }
+: > "$WORK/producer.txt"; SECOND_STARTS=0
+wait_drain "$WORK/producer.txt" "$(date +%s)" 0 "" app1.log > /dev/null
+check "braço sem drain no limite grava TIMEOUT" "1" "$(grep -c '^TIMEOUT$' "$WORK/producer.txt")"
+check "o status do braço sem drain fica guardado" "$ONE_RUNNING" "$LAST_STATUS"
+
+consumer_status() { return 1; }
+consumer_alive() { return 1; }
+: > "$WORK/producer.txt"; CONSUMER_DOWN=""
+wait_drain "$WORK/producer.txt" "$(date +%s)" 60 "" app1.log > /dev/null
+check "consumer fora do ar no drain grava TIMEOUT" "1" "$(grep -c '^TIMEOUT$' "$WORK/producer.txt")"
+check "consumer fora do ar no drain fica marcado" "1" "$CONSUMER_DOWN"
 rm -rf "$WORK"
 
 [ "$FAILURES" -eq 0 ] && echo "todos os testes passaram" || { echo "$FAILURES teste(s) falharam"; exit 1; }
