@@ -66,6 +66,8 @@ class TopicResetterTest {
         verify(adminClient).deleteTopics(List.of(ROUND_ROBIN));
         verify(adminClient, times(1)).createTopics(argThat(creating(ROUND_ROBIN)));
         verify(adminClient, times(1)).createTopics(argThat(creating(BY_TYPE_STATUS)));
+        verify(adminClient, times(1)).createTopics(argThat(creating(KAFKA_DEFAULT)));
+        verify(adminClient, times(1)).createTopics(argThat(creating(KAFKA_DEFAULT_SMALL_BATCH)));
     }
 
     @Test

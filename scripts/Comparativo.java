@@ -39,7 +39,8 @@ import java.util.regex.Pattern;
 public class Comparativo {
 
     // Mesma ordem do ExperimentTopic, que fixa a cor de cada braço
-    static final List<String> ARMS = List.of("round-robin", "by-type-status", "kafka-default");
+    static final List<String> ARMS = List.of(
+            "round-robin", "by-type-status", "kafka-default", "kafka-default-small-batch");
     static final String NONE = "—";
     static final Locale PT_BR = Locale.of("pt", "BR");
 
@@ -259,7 +260,9 @@ public class Comparativo {
                 if (seconds != null) {
                     return integer(seconds) + " s";
                 }
-                return run.timeout() ? "> limite" : NONE;
+                // Só o braço que rodou e não zerou estourou o limite; o que não existia na rodada fica sem dado
+                boolean ran = run.status().containsKey(arm) || run.lag().containsKey(arm);
+                return run.timeout() && ran ? "> limite" : NONE;
             });
 
             StringBuilder md = new StringBuilder("# Comparativo: ").append(title).append("\n\n");
@@ -310,18 +313,21 @@ public class Comparativo {
         static final int WIDTH = 960;
         static final int HEIGHT = 540;
         static final int LEFT = 84;
-        static final int RIGHT = 150;
+        // Espaço para o rótulo direto mais longo (kafka-default-small-batch) à direita da ponta da linha
+        static final int RIGHT = 220;
         static final int TOP = 112;
         static final int BOTTOM = 64;
         static final int MAX_FRAMES = 120;
         static final int FRAME_DELAY_CS = 10;
         static final int LAST_FRAME_DELAY_CS = 400;
 
-        // Paleta categórica da skill de visualização (tema claro), em ordem fixa: azul, laranja, água
+        // Paleta categórica da skill de visualização (tema claro), em ordem fixa: azul, laranja, água, amarelo.
+        // O amarelo tem contraste abaixo de 3:1 no branco: por isso a legenda e os rótulos diretos ficam
         static final Map<String, Color> SERIES = Map.of(
                 "round-robin", new Color(0x257de0),
                 "by-type-status", new Color(0xf47230),
-                "kafka-default", new Color(0x00b894));
+                "kafka-default", new Color(0x00b894),
+                "kafka-default-small-batch", new Color(0xf2a600));
         static final Color SURFACE = Color.WHITE;
         static final Color TEXT_PRIMARY = new Color(0x191919);
         static final Color TEXT_SECONDARY = new Color(0x666666);

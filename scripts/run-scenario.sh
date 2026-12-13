@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Roda uma rodada contínua do experimento de particionamento (round-robin x by-type-status x kafka-default)
+# Roda uma rodada contínua do experimento de particionamento com os braços do ARMS (scenario-functions.sh)
 # e grava o resultado em docs/results (e os logs em docs/logs).
 #
 # Uso:
@@ -33,13 +33,12 @@ HERE=$(cd "$(dirname "$0")" && winpwd)
 ROOT=$(cd "$HERE/.." && winpwd)
 PROTO=${GROUP_PROTOCOL:-classic}
 # Pasta própria: as baterias antigas (classic, consumer) em docs/results não são sobrescritas
-if [ "$PROTO" = classic ]; then BATTERY=${BATTERY:-round-robin-continuo}; else BATTERY=${BATTERY:-round-robin-continuo-$PROTO}; fi
+if [ "$PROTO" = classic ]; then BATTERY=${BATTERY:-continuo-quatro-bracos}; else BATTERY=${BATTERY:-continuo-quatro-bracos-$PROTO}; fi
 SCENARIO="${THREADS}-${DIST}"
 RESULTS="$ROOT/docs/results/$BATTERY/$SCENARIO"
 LOGS="$ROOT/docs/logs/$BATTERY/$SCENARIO"
 JAR="$ROOT/consumer/build/libs/consumer-0.0.1-SNAPSHOT.jar"
 PRODUCER_JAR="$ROOT/load-producer/build/libs/load-producer-0.0.1-SNAPSHOT.jar"
-ARMS="round-robin by-type-status kafka-default"
 mkdir -p "$RESULTS" "$LOGS"
 rm -f "$RESULTS/lag.csv" "$RESULTS/tailSeconds.txt"
 cd "$ROOT"
@@ -59,7 +58,7 @@ kafka_groups() {
   docker compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 "$@"
 }
 
-# Membros ativos nos três groups. Uma rodada só começa com os groups vazios: consumers de um processo morto
+# Membros ativos nos groups dos braços. Uma rodada só começa com os groups vazios: consumers de um processo morto
 # à força ficam no group até o session timeout (45 s) e distorcem a medição. Sai com 1 se o Kafka não respondeu
 members() {
   local total=0 n
@@ -71,15 +70,15 @@ members() {
   echo $total
 }
 
-# Partições com dono nos três groups, uma linha "group partição consumidor" por partição atribuída
+# Partições com dono nos groups dos braços, uma linha "group partição consumidor" por partição atribuída
 assignment() {
-  kafka_groups --describe --group partitioning-lab.round-robin --group partitioning-lab.by-type-status \
-      --group partitioning-lab.kafka-default 2>/dev/null \
+  # group_args sem aspas: cada --group e cada nome viram um argumento
+  kafka_groups --describe $(group_args) 2>/dev/null \
     | awk '$1 ~ /^partitioning-lab\./ && $7 != "-" && $7 != "" {print $1, $3, $7}' | sort
 }
 
 # Uma linha "braço totalLag totalEvents maxPartitionLag processed" por braço, lida do /experiment/status.
-# Todo curl ao consumer tem -m (5 s; 60 s no start, que sobe os 300 listeners): um consumer que aceita a conexão e não responde travaria a espera para sempre
+# Todo curl ao consumer tem -m (5 s; 60 s no start, que sobe os 400 listeners em ~9 s): um consumer que aceita a conexão e não responde travaria a espera para sempre
 arm_status() {
   curl -s -m 5 localhost:8080/experiment/status | parse_arm_status
 }
@@ -110,14 +109,16 @@ echo "membros nos groups antes da rodada: $MEMBERS" > "$RESULTS/producer.txt"
 java -jar "$PRODUCER_JAR" --duration=0s > "$LOGS/producer-reset.log" 2>&1 \
   || { echo "falha ao recriar os tópicos; fim do log:"; tail -20 "$LOGS/producer-reset.log"; exit 1; }
 
-# 3. Consumer parado e start dos três braços
+# 3. Consumer parado e start de todos os braços
 java -jar "$JAR" > "$LOGS/app1.log" 2>&1 &
 APP_PID=$!
 wait_health 8080 "$LOGS/app1.log"
+START_AT=$(date +%s)
 curl -sf -m 60 -X POST "localhost:8080/experiment/start?group=all" >/dev/null || { echo "o start com group=all falhou"; exit 1; }
+echo "start de todos os braços em $(( $(date +%s) - START_AT ))s"
 
 # 4. Atribuição estável: as 100 partições de cada braço com dono e sem mudança por 10 s
-EXPECTED=$(( 3 * 100 )); LAST=""; SINCE=$(date +%s); ASSIGN_START=$SINCE
+EXPECTED=$(( $(arm_count) * 100 )); LAST=""; SINCE=$(date +%s); ASSIGN_START=$SINCE
 while true; do
   CURRENT=$(assignment)
   if [ "$CURRENT" != "$LAST" ]; then LAST=$CURRENT; SINCE=$(date +%s); fi

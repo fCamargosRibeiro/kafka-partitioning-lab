@@ -1,3 +1,4 @@
 round-robin 2
 by-type-status 4
 kafka-default 35
+kafka-default-small-batch 3

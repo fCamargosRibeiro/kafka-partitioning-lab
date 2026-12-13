@@ -30,8 +30,10 @@ import tools.jackson.databind.json.JsonMapper;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
@@ -82,8 +84,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class PartitioningExperimentIntegrationTest {
 
     private static final int EVENTS = 300;
-    // Caminho absoluto passado pelo Gradle, que também declara o JSON como input da task
-    private static final Path DASHBOARD = Path.of(System.getProperty("dashboard.path"));
     // Nome de métrica do Prometheus: letras, dígitos, _ e :
     private static final Pattern EXPERIMENT_METRIC = Pattern.compile("experiment_[a-zA-Z0-9_:]*");
 
@@ -231,7 +231,7 @@ class PartitioningExperimentIntegrationTest {
     @Test
     void givenDashboardQueries_whenScrapingPrometheusEndpoint_thenEveryExperimentMetricExists() throws Exception {
         // Given
-        Set<String> queried = experimentMetricNames(Files.readString(DASHBOARD));
+        Set<String> queried = experimentMetricNames(Files.readString(dashboard()));
 
         // When
         String scrape = mockMvc.perform(get("/actuator/prometheus"))
@@ -258,6 +258,40 @@ class PartitioningExperimentIntegrationTest {
             }
         }
         return found;
+    }
+
+    // R12: o filtro por thread de um braço não pode pegar as threads de outro; "kafka-default-.*" pegava as do
+    // kafka-default-small-batch. O Prometheus ancora o =~ nas duas pontas, como o String.matches
+    @Test
+    void givenPerThreadPanels_whenMatchingListenerThreadNames_thenEachFilterMatchesExactlyOneArm() throws Exception {
+        // Given
+        Matcher filters = Pattern.compile("name=~\\\\\"([^\\\\]+)\\\\\"").matcher(Files.readString(dashboard()));
+        Set<String> armsWithPanel = new TreeSet<>();
+
+        // When
+        while (filters.find()) {
+            String filter = filters.group(1);
+            List<String> matched = Arrays.stream(ExperimentTopic.values())
+                    .map(ExperimentTopic::arm)
+                    .filter(arm -> (arm + "-0").matches(filter) && (arm + "-99").matches(filter))
+                    .toList();
+
+            // Then
+            assertThat(matched).as("braços cujas threads casam com %s", filter).hasSize(1);
+            armsWithPanel.addAll(matched);
+        }
+        assertThat(armsWithPanel).as("braços com painel por thread")
+                .containsExactlyInAnyOrderElementsOf(Arrays.stream(ExperimentTopic.values()).map(ExperimentTopic::arm).toList());
+    }
+
+    // Caminho absoluto passado pelo Gradle, que também declara o JSON como input da task. Lido só nos testes do
+    // dashboard, para que os outros testes da classe rodem fora da task testComponent
+    private static Path dashboard() {
+        String path = System.getProperty("dashboard.path");
+        if (path == null) {
+            throw new IllegalStateException("propriedade dashboard.path ausente: rode pela task :consumer:testComponent");
+        }
+        return Path.of(path);
     }
 
     private KafkaTemplate<String, ServiceOrderEvent> templateFor(ExperimentTopic topic) {

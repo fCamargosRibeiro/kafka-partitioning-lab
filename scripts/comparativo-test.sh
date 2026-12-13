@@ -57,22 +57,22 @@ invalid_line status.json 1 '[{"group":"round-robin","latencyP50Ms":"x"}]'
 # 4. Braço sem eventos processados: percentis nulos viram "—"
 DIR=$(prepare sem-eventos)
 sed -i 's/"latencyP50Ms":17300.0,"latencyP95Ms":52000.0,"latencyP99Ms":58100.0,"latencyMaxMs":60250.0/"latencyP50Ms":null,"latencyP95Ms":null,"latencyP99Ms":null,"latencyMaxMs":null/' "$DIR/status.json"
-if generate "$DIR" && grep -q "^| Latência P50 | 503 ms | 1,5 s | — |$" "$DIR/comparativo.md" \
-    && grep -q "^| Latência máxima | 655 ms | 6,3 s | — |$" "$DIR/comparativo.md"; then
+if generate "$DIR" && grep -q "^| Latência P50 | 503 ms | 1,5 s | — | 980 ms |$" "$DIR/comparativo.md" \
+    && grep -q "^| Latência máxima | 655 ms | 6,3 s | — | 2,8 s |$" "$DIR/comparativo.md"; then
   pass "braço sem eventos mostra — nos percentis"
 else fail "braço sem eventos mostra — nos percentis" "$(cat "$WORK/out.txt"; grep Latência "$DIR/comparativo.md" 2>/dev/null)"; fi
 
 # 5. TIMEOUT: o braço que não zerou o lag aparece como "> limite"
 DIR=$(prepare timeout)
 sed -i '/^kafka-default /d' "$DIR/tailSeconds.txt"; echo TIMEOUT >> "$DIR/producer.txt"
-if generate "$DIR" && grep -q "^| Tempo para zerar o lag depois da produção | 2 s | 4 s | > limite |$" "$DIR/comparativo.md"; then
+if generate "$DIR" && grep -q "^| Tempo para zerar o lag depois da produção | 2 s | 4 s | > limite | 3 s |$" "$DIR/comparativo.md"; then
   pass "braço com TIMEOUT mostra > limite"
 else fail "braço com TIMEOUT mostra > limite" "$(cat "$WORK/out.txt"; grep zerar "$DIR/comparativo.md" 2>/dev/null)"; fi
 
 # 6. Latência que arredonda para 1000 ms aparece em segundos, como 1000 ms
 DIR=$(prepare fronteira-segundo)
 sed -i 's/"latencyP99Ms":612.0/"latencyP99Ms":999.7/' "$DIR/status.json"
-if generate "$DIR" && grep -q "^| Latência P99 | 1,0 s | 6,0 s | 58,1 s |$" "$DIR/comparativo.md"; then
+if generate "$DIR" && grep -q "^| Latência P99 | 1,0 s | 6,0 s | 58,1 s | 2,6 s |$" "$DIR/comparativo.md"; then
   pass "latência de 999,7 ms aparece como 1,0 s"
 else fail "latência de 999,7 ms aparece como 1,0 s" "$(cat "$WORK/out.txt"; grep P99 "$DIR/comparativo.md" 2>/dev/null)"; fi
 
@@ -86,8 +86,29 @@ else fail "rodada só com t=0 gera o GIF" "$(cat "$WORK/out.txt")"; fi
 # 8. Eventos por thread acima de mil: separador de milhar, como nas outras linhas
 DIR=$(prepare milhar)
 sed -i 's/^8080 by-type-status-1 38$/8080 by-type-status-1 4073/; s/^8080 kafka-default-0 0$/8080 kafka-default-0 1198/; s/^8080 kafka-default-1 76$/8080 kafka-default-1 12345/' "$DIR/threads.txt"
-if generate "$DIR" && grep -q "^| Eventos por thread (mín–máx) | 6–6 | 0–4.073 | 5–12.345 |$" "$DIR/comparativo.md"; then
+if generate "$DIR" && grep -q "^| Eventos por thread (mín–máx) | 6–6 | 0–4.073 | 5–12.345 | 4–17 |$" "$DIR/comparativo.md"; then
   pass "eventos por thread com separador de milhar"
 else fail "eventos por thread com separador de milhar" "$(cat "$WORK/out.txt"; grep thread "$DIR/comparativo.md" 2>/dev/null)"; fi
+
+# 9. Pasta de uma bateria antiga, com três braços: o braço que falta aparece com "—", e o GIF é gerado
+DIR=$(prepare tres-bracos)
+for file in producer.txt threads.txt lag.csv tailSeconds.txt; do sed -i '/kafka-default-small-batch/d' "$DIR/$file"; done
+sed -i 's/,{"group":"kafka-default-small-batch"[^}]*}//' "$DIR/status.json"
+if generate "$DIR" && grep -q "^| Partições usadas | 100/100 | 29/100 | 9/100 | — |$" "$DIR/comparativo.md" \
+    && grep -q "^| Latência P95 | 541 ms | 4,9 s | 52,0 s | — |$" "$DIR/comparativo.md" \
+    && grep -q "^| Tempo para zerar o lag depois da produção | 2 s | 4 s | 35 s | — |$" "$DIR/comparativo.md" \
+    && [ "$(head -c 6 "$DIR/comparativo.gif" 2>/dev/null)" = "GIF89a" ]; then
+  pass "pasta de três braços mostra — no braço que falta"
+else fail "pasta de três braços mostra — no braço que falta" "$(cat "$WORK/out.txt"; cat "$DIR/comparativo.md" 2>/dev/null)"; fi
+
+# 10. Pasta antiga, de três braços, com TIMEOUT: só o braço que rodou e não zerou mostra "> limite"; o que não
+# existia na rodada continua "—"
+DIR=$(prepare tres-bracos-timeout)
+for file in producer.txt threads.txt lag.csv tailSeconds.txt; do sed -i '/kafka-default-small-batch/d' "$DIR/$file"; done
+sed -i 's/,{"group":"kafka-default-small-batch"[^}]*}//' "$DIR/status.json"
+sed -i '/^kafka-default /d' "$DIR/tailSeconds.txt"; echo TIMEOUT >> "$DIR/producer.txt"
+if generate "$DIR" && grep -q "^| Tempo para zerar o lag depois da produção | 2 s | 4 s | > limite | — |$" "$DIR/comparativo.md"; then
+  pass "pasta de três braços com TIMEOUT mostra — no braço que falta"
+else fail "pasta de três braços com TIMEOUT mostra — no braço que falta" "$(cat "$WORK/out.txt"; grep zerar "$DIR/comparativo.md" 2>/dev/null)"; fi
 
 [ "$FAILURES" -eq 0 ] && echo "todos os testes passaram" || { echo "$FAILURES teste(s) falharam"; exit 1; }

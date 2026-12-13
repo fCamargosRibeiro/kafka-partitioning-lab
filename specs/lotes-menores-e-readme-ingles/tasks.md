@@ -34,22 +34,25 @@ Regras: R22. Critério: CA4.
 
 Regras: R9, R9a, R10. Critério: CA5.
 
-- [ ] Teste (vermelho): o `scenario-functions-test.sh` cobre a cauda com quatro braços, sem o "3" fixo.
-- [ ] Lista de braços num lugar só, pasta padrão `continuo-quatro-bracos` e limite do start medido.
-- [ ] Rodada curta de fumaça.
+- [x] Teste (vermelho): o `scenario-functions-test.sh` cobre a lista de braços (`ARMS`, `arm_count`, `group_args`) e a cauda com quatro braços. Com o "3" fixo, os quatro prontos estouravam o limite e três de quatro encerravam a cauda sem TIMEOUT.
+- [x] A lista de braços fica no `scenario-functions.sh`; o `run-scenario.sh` tira dela os groups vazios, o `--describe` da atribuição, as 400 partições esperadas e o `tailSeconds.txt`. Pasta padrão `continuo-quatro-bracos` (com o sufixo do protocolo fora do clássico). O script mostra quanto o start levou.
+- [x] Fumaça (`RATE=100 DURATION=30s`, 100 threads, pasta descartável e apagada depois): start dos 400 listeners em 9 s, então o limite de 60 s fica (R9a); atribuição estável em 22 s; os quatro braços `DRAINED`, com 22 amostras cada no `lag.csv` e 400 threads no `threads.txt`. Cauda: round-robin 1 s, by-type-status 62 s, kafka-default 83 s, kafka-default-small-batch 9 s. O producer espalhou o braço novo pelas 100 partições (máx. 65 por partição, contra 222 no kafka-default).
 
 ## T5. Comparativo com os quatro braços
 
 Regras: R11. Critério: CA6.
 
-- [ ] Teste (vermelho): o `comparativo-test.sh` com uma pasta de exemplo de quatro braços, e "—" para o braço ausente numa pasta antiga.
-- [ ] Quarta cor (slot 4, `#f2a600`) e GIF conferido quadro a quadro.
+- [x] Teste (vermelho): o exemplo do `comparativo-test.sh` passou a ter os quatro braços (tabela esperada com quatro colunas) e ganhou o caso da pasta antiga, de três braços, com "—" no braço que falta. Falharam 6: a tabela e as linhas conferidas tinham só três colunas.
+- [x] `ARMS` com os quatro braços e a quarta cor (slot 4, `#f2a600`). A margem direita do GIF passou de 150 para 220 px, para o rótulo direto `kafka-default-small-batch` caber. A falta de dados de um braço já virava "—". Os quadros do meio e do fim foram conferidos a olho: legenda numa linha, rótulos sem corte e empilhados quando as pontas coincidem.
+- [x] Correções da revisão: com `TIMEOUT`, "> limite" só aparece no braço que rodou (está no `status.json` ou no `lag.csv`) e não zerou o lag; o braço que não existia na rodada continua "—". Teste de regressão: pasta de três braços com `TIMEOUT`, que mostrava "> limite" no `kafka-default-small-batch`. O `TopicResetterTest` passou a conferir a recriação dos quatro tópicos, e o teste de componente lê `dashboard.path` só nos testes do dashboard, com mensagem clara quando falta.
 
 ## T6. Dashboard com o quarto braço
 
 Regras: R12. Critério: CA7.
 
-- [ ] Painéis por braço e percentis com o braço novo, conferidos no Grafana e no Prometheus.
+- [x] Teste (vermelho): cada filtro por thread do dashboard (`name=~`) casa com as threads de um braço só, e todo braço tem o seu painel. Falhou com `kafka-default-.*`, que também pegava as threads `kafka-default-small-batch-N`: com o braço novo, o painel do `kafka-default` mostraria 200 threads.
+- [x] Os filtros por thread passam a `<braço>-[0-9]+`. Entram três painéis do braço novo (throughput por thread, processados por partição e lag por partição); as linhas por braço passam de três painéis de largura 8 para quatro de largura 6. Os painéis por `group` já mostravam o braço novo.
+- [x] Conferido pela API do Grafana com os dados da fumaça: 100 threads em cada filtro, 100 partições no lag do braço novo e os quatro braços no lag total.
 
 ## T7. Rodada de 10 min e README
 
