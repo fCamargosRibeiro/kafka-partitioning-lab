@@ -1,7 +1,6 @@
 package com.partitioninglab.loadproducer.load;
 
 import com.partitioninglab.serviceorder.api.ExperimentTopic;
-import com.partitioninglab.serviceorder.api.PartitioningStrategy;
 import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -9,26 +8,35 @@ import org.springframework.stereotype.Component;
 
 /**
  * Escolhe o template de cada braço: o round-robin usa um producer próprio, com o {@code RoundRobinPartitioner};
- * os outros dois usam o producer sem particionador configurado. Os templates vêm do {@link ArmTemplatesConfig}.
+ * o kafka-default-small-batch usa outro, com lotes de 1 KB; os outros dois usam o producer sem particionador
+ * configurado. Os templates vêm do {@link ArmTemplatesConfig}.
  */
 @Component
 class ArmTemplates {
 
     private final KafkaTemplate<String, ServiceOrderEvent> defaultTemplate;
     private final KafkaTemplate<String, ServiceOrderEvent> roundRobinTemplate;
+    private final KafkaTemplate<String, ServiceOrderEvent> smallBatchTemplate;
 
     ArmTemplates(@Qualifier("defaultKafkaTemplate") KafkaTemplate<String, ServiceOrderEvent> defaultTemplate,
-                 @Qualifier("roundRobinKafkaTemplate") KafkaTemplate<String, ServiceOrderEvent> roundRobinTemplate) {
+                 @Qualifier("roundRobinKafkaTemplate") KafkaTemplate<String, ServiceOrderEvent> roundRobinTemplate,
+                 @Qualifier("smallBatchKafkaTemplate") KafkaTemplate<String, ServiceOrderEvent> smallBatchTemplate) {
         this.defaultTemplate = defaultTemplate;
         this.roundRobinTemplate = roundRobinTemplate;
+        this.smallBatchTemplate = smallBatchTemplate;
     }
 
     KafkaTemplate<String, ServiceOrderEvent> templateFor(ExperimentTopic topic) {
-        return topic.strategy() == PartitioningStrategy.ROUND_ROBIN ? roundRobinTemplate : defaultTemplate;
+        return switch (topic.strategy()) {
+            case ROUND_ROBIN -> roundRobinTemplate;
+            case CLIENT_DEFAULT_SMALL_BATCH -> smallBatchTemplate;
+            case KEY_HASH, CLIENT_DEFAULT -> defaultTemplate;
+        };
     }
 
     void flush() {
         defaultTemplate.flush();
         roundRobinTemplate.flush();
+        smallBatchTemplate.flush();
     }
 }

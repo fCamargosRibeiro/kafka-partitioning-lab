@@ -19,16 +19,16 @@ Seam: o teste de componente existente, que lê o `/actuator/prometheus` pelo Moc
 
 Regras: R1–R8, R18 (chave nula), R21. Critérios: CA1–CA3.
 
-- [ ] Teste (vermelho): o template do `kafka-default-small-batch` tem `batch.size=1024` e nenhum particionador, e os outros não mudam (R21).
-- [ ] Contrato, producer (template próprio), consumer (listener, `group=`), testes adaptados aos quatro braços.
-- [ ] CODING_STANDARDS §8: a exceção da chave nula cita o braço novo.
-- [ ] `gradlew.bat check` com Docker.
+- [x] Teste (vermelho): o template do `kafka-default-small-batch` tem `batch.size=1024` e nenhum particionador, e os outros três não têm `batch.size` (R21). Falhou na compilação, sem o braço no contrato; o `ExperimentTopicTest` ganhou o braço novo (tópico, chave nula e estratégia).
+- [x] Contrato (`KAFKA_DEFAULT_SMALL_BATCH`, `CLIENT_DEFAULT_SMALL_BATCH`), producer (bean `smallBatchKafkaTemplate`, escolhido pela estratégia no `ArmTemplates`), consumer (quarto listener). O `group=` e o `detail` do 400 já saíam do enum; o `ExperimentControllerTest` cobre o braço novo e o `detail`. O `TopicResetterTest` passou a esperar quatro tópicos. O log de fim do producer já sai por tópico (R5).
+- [x] CODING_STANDARDS §8: a exceção da chave nula cita o braço novo.
+- [x] `gradlew.bat check` com Docker: 78 testes, 0 falhas, 0 pulados.
 
 ## T3. Teste de componente com os quatro braços
 
 Regras: R22. Critério: CA4.
 
-- [ ] O teste de componente publica e verifica os quatro braços nos dois protocolos, dentro do limite de 2 min.
+- [x] O teste de componente publica nos quatro braços (o braço novo com um template de 1 KB, como no load-producer) e espera os quatro `DRAINED`. Foi o vermelho do listener: sem ele, o braço novo ficou `IDLE`. O diagnóstico já mostrou o efeito do lote menor: no `kafka-default`, 74 eventos por partição; no braço novo, de 5 a 20. Passa nos dois protocolos, dentro do limite de 2 min.
 
 ## T4. Script com os quatro braços
 

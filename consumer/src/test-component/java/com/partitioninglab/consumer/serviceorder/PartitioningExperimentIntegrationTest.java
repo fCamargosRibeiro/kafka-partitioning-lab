@@ -1,7 +1,6 @@
 package com.partitioninglab.consumer.serviceorder;
 
 import com.partitioninglab.serviceorder.api.ExperimentTopic;
-import com.partitioninglab.serviceorder.api.PartitioningStrategy;
 import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
 import com.partitioninglab.serviceorder.api.ServiceOrderEventProvider;
 import com.partitioninglab.serviceorder.api.StatusType;
@@ -60,9 +59,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Corretude do fluxo (não é o benchmark): os eventos chegam aos três tópicos, a chave tipo+status
+ * Corretude do fluxo (não é o benchmark): os eventos chegam aos quatro tópicos, a chave tipo+status
  * ocupa no máximo 30 partições, o round-robin (publicado com o {@code RoundRobinPartitioner}, como no load-producer)
- * espalha os eventos por mais partições, os três braços drenam com percentis de latência e pico de fila no status,
+ * espalha os eventos por mais partições, o kafka-default-small-batch é publicado com lotes de 1 KB (como no load-producer),
+ * os quatro braços drenam com percentis de latência e pico de fila no status,
  * as métricas do dashboard saem separadas por braço, e o evento OPEN chega ao processor de OPEN.
  * Também confere que toda métrica {@code experiment_*} consultada no dashboard do Grafana existe no scrape do Prometheus.
  * O experimento é ligado e acompanhado pelos endpoints públicos, como no script dos cenários.
@@ -93,6 +93,7 @@ class PartitioningExperimentIntegrationTest {
 
     private final KafkaTemplate<String, ServiceOrderEvent> kafkaTemplate;
     private final KafkaTemplate<String, ServiceOrderEvent> roundRobinTemplate;
+    private final KafkaTemplate<String, ServiceOrderEvent> smallBatchTemplate;
     private final MockMvc mockMvc;
     private final MeterRegistry meterRegistry;
 
@@ -104,19 +105,22 @@ class PartitioningExperimentIntegrationTest {
         this.kafkaTemplate = kafkaTemplate;
         this.roundRobinTemplate = new KafkaTemplate<>(kafkaTemplate.getProducerFactory(),
                 Map.of(ProducerConfig.PARTITIONER_CLASS_CONFIG, RoundRobinPartitioner.class));
+        this.smallBatchTemplate = new KafkaTemplate<>(kafkaTemplate.getProducerFactory(),
+                Map.of(ProducerConfig.BATCH_SIZE_CONFIG, 1024));
         this.mockMvc = mockMvc;
         this.meterRegistry = meterRegistry;
     }
 
     @AfterEach
-    void closeRoundRobinProducer() {
+    void closeArmProducers() {
         roundRobinTemplate.destroy();
+        smallBatchTemplate.destroy();
     }
 
     // R30: limita só o método (sem a subida do container e do contexto); o tempo total por protocolo é medido na T6
     @Test
     @Timeout(value = 2, unit = TimeUnit.MINUTES)
-    void givenSameEventsInAllThreeArms_whenExperimentStarts_thenDrainsEverythingWithFewTypeStatusPartitions() throws Exception {
+    void givenSameEventsInAllArms_whenExperimentStarts_thenDrainsEverythingWithFewTypeStatusPartitions() throws Exception {
         // Given
         Map<ExperimentTopic, Set<Integer>> partitions = new EnumMap<>(ExperimentTopic.class);
         for (ExperimentTopic topic : ExperimentTopic.values()) {
@@ -182,7 +186,7 @@ class PartitioningExperimentIntegrationTest {
         await().atMost(Duration.ofSeconds(60)).untilAsserted(() ->
                 mockMvc.perform(get("/experiment/status"))
                         .andExpect(status().isOk())
-                        .andExpect(jsonPath("$[*].group", containsInAnyOrder("round-robin", "by-type-status", "kafka-default")))
+                        .andExpect(jsonPath("$[*].group", containsInAnyOrder("round-robin", "by-type-status", "kafka-default", "kafka-default-small-batch")))
                         .andExpect(jsonPath("$[*].state", everyItem(equalTo("DRAINED"))))
                         .andExpect(jsonPath("$[*].processed", everyItem(equalTo(EVENTS))))
                         .andExpect(jsonPath("$[*].totalLag", everyItem(equalTo(0))))
@@ -257,6 +261,10 @@ class PartitioningExperimentIntegrationTest {
     }
 
     private KafkaTemplate<String, ServiceOrderEvent> templateFor(ExperimentTopic topic) {
-        return topic.strategy() == PartitioningStrategy.ROUND_ROBIN ? roundRobinTemplate : kafkaTemplate;
+        return switch (topic.strategy()) {
+            case ROUND_ROBIN -> roundRobinTemplate;
+            case CLIENT_DEFAULT_SMALL_BATCH -> smallBatchTemplate;
+            case KEY_HASH, CLIENT_DEFAULT -> kafkaTemplate;
+        };
     }
 }

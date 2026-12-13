@@ -17,7 +17,7 @@ class ServiceOrderKafkaConfig {
         return Clock.systemUTC();
     }
 
-    // Protocolo de consumer group (clássico ou KIP-848), igual para os três braços
+    // Protocolo de consumer group (clássico ou KIP-848), igual para todos os braços
     @Bean
     DefaultKafkaConsumerFactoryCustomizer groupProtocolCustomizer(ServiceOrderProperties properties) {
         return consumerFactory -> consumerFactory.updateConfigs(properties.groupProtocolConfigs());

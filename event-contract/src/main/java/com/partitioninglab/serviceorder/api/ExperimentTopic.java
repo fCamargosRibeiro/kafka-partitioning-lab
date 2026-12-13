@@ -5,7 +5,7 @@ import java.util.Optional;
 import java.util.function.Function;
 
 /**
- * Os três braços do experimento: tópicos idênticos (mesmo número de partições, mesma configuração)
+ * Os quatro braços do experimento: tópicos idênticos (mesmo número de partições, mesma configuração)
  * que só diferem na forma de escolher a partição.
  */
 public enum ExperimentTopic {
@@ -18,7 +18,11 @@ public enum ExperimentTopic {
             event -> event.serviceOrderType() + ":" + event.statusType()),
 
     /** Sem chave e sem particionador configurado: o sticky do cliente manda rajadas para a mesma partição. */
-    KAFKA_DEFAULT(Topics.KAFKA_DEFAULT, "kafka-default", PartitioningStrategy.CLIENT_DEFAULT, event -> null);
+    KAFKA_DEFAULT(Topics.KAFKA_DEFAULT, "kafka-default", PartitioningStrategy.CLIENT_DEFAULT, event -> null),
+
+    /** Como o kafka-default, mas com lotes menores: o sticky troca de partição mais cedo e as rajadas encolhem. */
+    KAFKA_DEFAULT_SMALL_BATCH(Topics.KAFKA_DEFAULT_SMALL_BATCH, "kafka-default-small-batch",
+            PartitioningStrategy.CLIENT_DEFAULT_SMALL_BATCH, event -> null);
 
     private final String topicName;
     private final String arm;

@@ -44,13 +44,14 @@ class ExperimentControllerTest {
                         containsString("balance"),
                         containsString("round-robin"),
                         containsString("by-type-status"),
-                        containsString("kafka-default"),
+                        containsString("kafka-default,"),
+                        containsString("kafka-default-small-batch"),
                         containsString("all"))));
         verify(service, never()).start(any());
     }
 
     @Test
-    void givenGroupAll_whenStarting_thenStartsAllThreeArms() throws Exception {
+    void givenGroupAll_whenStarting_thenStartsAllArms() throws Exception {
         // When
         mockMvc.perform(post("/experiment/start").param("group", "all"))
                 .andExpect(status().isOk());
@@ -60,7 +61,7 @@ class ExperimentControllerTest {
     }
 
     @Test
-    void givenOmittedGroup_whenStarting_thenStartsAllThreeArms() throws Exception {
+    void givenOmittedGroup_whenStarting_thenStartsAllArms() throws Exception {
         // When
         mockMvc.perform(post("/experiment/start"))
                 .andExpect(status().isOk());
@@ -77,5 +78,15 @@ class ExperimentControllerTest {
 
         // Then
         verify(service).start(List.of(ExperimentTopic.BY_TYPE_STATUS));
+    }
+
+    @Test
+    void givenSmallBatchGroup_whenStarting_thenStartsOnlyThatArm() throws Exception {
+        // When
+        mockMvc.perform(post("/experiment/start").param("group", "kafka-default-small-batch"))
+                .andExpect(status().isOk());
+
+        // Then
+        verify(service).start(List.of(ExperimentTopic.KAFKA_DEFAULT_SMALL_BATCH));
     }
 }

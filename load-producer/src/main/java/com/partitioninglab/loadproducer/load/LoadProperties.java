@@ -10,7 +10,7 @@ import java.util.List;
  * @param rate         eventos por segundo em cada tópico alvo
  * @param duration     por quanto tempo publicar; {@code 0s} só recria os tópicos
  * @param distribution como sortear tipo e status
- * @param target       {@code all}, {@code round-robin}, {@code by-type-status} ou {@code kafka-default}
+ * @param target       {@code all}, {@code round-robin}, {@code by-type-status}, {@code kafka-default} ou {@code kafka-default-small-batch}
  * @param resetTopics  apaga e recria os tópicos antes de publicar, para cada rodada começar do zero
  * @param seed         semente do sorteio, para as rodadas serem reproduzíveis
  */
