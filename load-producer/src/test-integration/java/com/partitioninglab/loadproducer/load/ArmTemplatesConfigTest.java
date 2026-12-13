@@ -27,7 +27,7 @@ class ArmTemplatesConfigTest {
             .withUserConfiguration(ArmTemplatesConfig.class, ArmTemplates.class);
 
     @Test
-    void dadoProducerDoRoundRobinAberto_quandoFecharOContexto_deveFecharOProducer() {
+    void givenOpenRoundRobinProducer_whenClosingContext_thenClosesProducer() {
         // Given
         List<String> removedProducers = new CopyOnWriteArrayList<>();
 

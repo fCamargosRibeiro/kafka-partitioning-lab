@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PartitionOccupancyTest {
 
     @Test
-    void dadoChaveTipoStatus_quandoCalcularParticoes_deveOcuparNoMaximoTrintaParticoes() {
+    void givenTypeStatusKey_whenComputingPartitions_thenOccupiesAtMostThirtyPartitions() {
         // Given
         Set<Integer> partitions = new TreeSet<>();
 

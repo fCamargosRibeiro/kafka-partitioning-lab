@@ -29,7 +29,7 @@ class ExperimentServiceTest {
     private DrainMonitor drainMonitor;
 
     @Test
-    void dadoListenerParado_quandoIniciar_deveLigarOListenerEMarcarOInicioDoDrain() {
+    void givenStoppedListener_whenStarting_thenStartsListenerAndMarksDrainStart() {
         // Given
         when(listenerRegistry.getListenerContainer("round-robin")).thenReturn(container);
         when(container.isRunning()).thenReturn(false);
@@ -44,7 +44,7 @@ class ExperimentServiceTest {
     }
 
     @Test
-    void dadoListenerJaRodando_quandoIniciar_deveNaoReiniciarNemMarcarStart() {
+    void givenListenerAlreadyRunning_whenStarting_thenNeitherRestartsNorMarksStart() {
         // Given
         when(listenerRegistry.getListenerContainer("round-robin")).thenReturn(container);
         when(container.isRunning()).thenReturn(true);

@@ -49,6 +49,10 @@ class LoadRunner implements CommandLineRunner {
         try {
             summary = publisher.publish(topics, generator, properties.rate(), properties.duration());
         } catch (Exception publishError) {
+            // Interrompido (Ctrl+C, fim do contexto): o flag de interrupção volta para a thread antes do resumo
+            if (publishError instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             // O send pode lançar na hora (buffer cheio depois do max.block.ms, producer fechado): o que já saiu
             // ainda é descarregado e entra no resumo, e uma falha do flush não esconde a causa
             try {

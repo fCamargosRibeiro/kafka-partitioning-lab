@@ -34,7 +34,7 @@ class ExperimentControllerTest {
     }
 
     @Test
-    void dadoGroupDesconhecido_quandoIniciar_deveResponder400ComProblemDetailSemIniciarNada() throws Exception {
+    void givenUnknownGroup_whenStarting_thenResponds400WithProblemDetailAndStartsNothing() throws Exception {
         // When / Then
         mockMvc.perform(post("/experiment/start").param("group", "balance"))
                 .andExpect(status().isBadRequest())
@@ -50,7 +50,7 @@ class ExperimentControllerTest {
     }
 
     @Test
-    void dadoGroupAll_quandoIniciar_deveIniciarOsTresBracos() throws Exception {
+    void givenGroupAll_whenStarting_thenStartsAllThreeArms() throws Exception {
         // When
         mockMvc.perform(post("/experiment/start").param("group", "all"))
                 .andExpect(status().isOk());
@@ -60,7 +60,7 @@ class ExperimentControllerTest {
     }
 
     @Test
-    void dadoGroupOmitido_quandoIniciar_deveIniciarOsTresBracos() throws Exception {
+    void givenOmittedGroup_whenStarting_thenStartsAllThreeArms() throws Exception {
         // When
         mockMvc.perform(post("/experiment/start"))
                 .andExpect(status().isOk());
@@ -70,7 +70,7 @@ class ExperimentControllerTest {
     }
 
     @Test
-    void dadoGroupDeUmBraco_quandoIniciar_deveIniciarSoEsseBraco() throws Exception {
+    void givenSingleArmGroup_whenStarting_thenStartsOnlyThatArm() throws Exception {
         // When
         mockMvc.perform(post("/experiment/start").param("group", "by-type-status"))
                 .andExpect(status().isOk());

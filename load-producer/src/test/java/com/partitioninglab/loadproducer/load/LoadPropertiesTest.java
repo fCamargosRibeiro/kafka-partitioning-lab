@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class LoadPropertiesTest {
 
     @Test
-    void dadoTaxaZero_quandoCriarPropriedades_deveFalharDizendoOValorAceito() {
+    void givenZeroRate_whenCreatingProperties_thenFailsStatingAcceptedValue() {
         // Given / When
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> propertiesWith(0, Duration.ofMinutes(10)));
@@ -20,13 +20,13 @@ class LoadPropertiesTest {
     }
 
     @Test
-    void dadoTaxaNegativa_quandoCriarPropriedades_deveFalhar() {
+    void givenNegativeRate_whenCreatingProperties_thenFails() {
         // Given / When / Then
         assertThrows(IllegalArgumentException.class, () -> propertiesWith(-5, Duration.ofMinutes(10)));
     }
 
     @Test
-    void dadoDuracaoNegativa_quandoCriarPropriedades_deveFalharDizendoOValorAceito() {
+    void givenNegativeDuration_whenCreatingProperties_thenFailsStatingAcceptedValue() {
         // Given / When
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
                 () -> propertiesWith(100, Duration.ofSeconds(-1)));
@@ -36,7 +36,7 @@ class LoadPropertiesTest {
     }
 
     @Test
-    void dadoDuracaoVazia_quandoCriarPropriedades_deveFalharDizendoOValorAceito() {
+    void givenEmptyDuration_whenCreatingProperties_thenFailsStatingAcceptedValue() {
         // Given: --duration= (vazio) chega ao construtor como null
         // When
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
@@ -47,7 +47,7 @@ class LoadPropertiesTest {
     }
 
     @Test
-    void dadoDuracaoZero_quandoCriarPropriedades_deveAceitar() {
+    void givenZeroDuration_whenCreatingProperties_thenAcceptsIt() {
         // Given / When
         LoadProperties properties = propertiesWith(1, Duration.ZERO);
 

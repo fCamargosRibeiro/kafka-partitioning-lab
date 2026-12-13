@@ -20,7 +20,7 @@ class PacedPublisherTest {
     private final PacedPublisher publisher = new PacedPublisher(ticker, sender);
 
     @Test
-    void dadoTaxaDezPorSegundoPorDoisSegundos_quandoPublicar_deveEnviarVinteEventosPorTopicoNosInstantesAgendados() throws Exception {
+    void givenTenPerSecondForTwoSeconds_whenPublishing_thenSendsTwentyEventsPerTopicAtScheduledInstants() throws Exception {
         // Given
         List<ExperimentTopic> topics = List.of(ExperimentTopic.values());
 
@@ -46,7 +46,7 @@ class PacedPublisherTest {
     }
 
     @Test
-    void dadoEnvioLentoNoMeioDaRodada_quandoPublicar_deveEnviarOsPendentesEmSeguidaSemPerdaERegistrarOMaiorAtraso() throws Exception {
+    void givenSlowSendMidRun_whenPublishing_thenSendsPendingRightAwayWithoutLossAndRecordsMaxDelay() throws Exception {
         // Given: o primeiro envio do evento 5 (instante 0,5 s) demora 350 ms
         List<ExperimentTopic> topics = List.of(ExperimentTopic.values());
         sender.slowDownAfterSend(5 * topics.size(), 350_000_000L);
@@ -66,7 +66,7 @@ class PacedPublisherTest {
     }
 
     @Test
-    void dadoDuracaoZero_quandoPublicar_deveTerminarSemEnvios() throws Exception {
+    void givenZeroDuration_whenPublishing_thenFinishesWithoutSending() throws Exception {
         // Given
         List<ExperimentTopic> topics = List.of(ExperimentTopic.values());
 
@@ -79,7 +79,7 @@ class PacedPublisherTest {
     }
 
     @Test
-    void dadoTaxaAltaPorDuracaoLonga_quandoContarEventos_deveContarSemEstourarOLong() {
+    void givenHighRateForLongDuration_whenCountingEvents_thenCountsWithoutLongOverflow() {
         // Given / When: 10.000/s por 30 dias; 10.000 × 30 dias em nanossegundos passa do Long.MAX_VALUE
         long events = PacedPublisher.eventCount(10_000, Duration.ofDays(30));
 
@@ -88,7 +88,7 @@ class PacedPublisherTest {
     }
 
     @Test
-    void dadoEventoAlemDeDezDiasA10MilPorSegundo_quandoAgendar_deveCalcularOInstanteSemEstourarOLong() {
+    void givenEventBeyondTenDaysAtTenThousandPerSecond_whenScheduling_thenComputesInstantWithoutLongOverflow() {
         // Given: o evento de índice 10.000 × 11 dias; índice × 10^9 passa do Long.MAX_VALUE
         long index = 10_000L * 11 * 24 * 60 * 60;
 
@@ -100,7 +100,7 @@ class PacedPublisherTest {
     }
 
     @Test
-    void dadoTaxaQueNaoDivideOSegundo_quandoAgendar_deveArredondarParaBaixoComoADivisaoExata() {
+    void givenRateThatDoesNotDivideSecond_whenScheduling_thenRoundsDownLikeExactDivision() {
         // Given / When / Then: o evento 5 a 3/s sai em 5/3 s = 1.666.666.666 ns, e 1,5 s a 3/s dá 4 eventos
         assertThat(PacedPublisher.offsetNanos(5, 3)).isEqualTo(1_666_666_666L);
         assertThat(PacedPublisher.eventCount(3, Duration.ofMillis(1_500))).isEqualTo(4);

@@ -26,7 +26,7 @@ class LoadRunnerTest {
     private final LoadRunner runner = new LoadRunner(publisher, sender, topicResetter, properties);
 
     @Test
-    void dadoEnvioQueFalhaNaHora_quandoRodar_deveDescarregarEResumirCadaTopicoAntesDeFalhar() throws Exception {
+    void givenSendThatFailsImmediately_whenRunning_thenFlushesAndSummarizesEachTopicBeforeFailing() throws Exception {
         // Given: o send lança no meio da rodada, por exemplo com o buffer cheio depois do max.block.ms
         IllegalStateException sendError = new IllegalStateException("buffer cheio");
         when(publisher.publish(any(), any(), anyInt(), any())).thenThrow(sendError);
@@ -42,7 +42,7 @@ class LoadRunnerTest {
     }
 
     @Test
-    void dadoEnvioEFlushQueFalham_quandoRodar_deveManterOErroDoEnvioComOFlushSuprimido() throws Exception {
+    void givenFailingSendAndFlush_whenRunning_thenKeepsSendErrorWithFlushSuppressed() throws Exception {
         // Given: o producer fechado faz o envio e o flush falharem
         IllegalStateException sendError = new IllegalStateException("producer fechado");
         IllegalStateException flushError = new IllegalStateException("flush com producer fechado");
@@ -55,5 +55,22 @@ class LoadRunnerTest {
         // Then
         assertThat(error).isSameAs(sendError);
         assertThat(error.getSuppressed()).containsExactly(flushError);
+    }
+
+    @Test
+    void givenInterruptedPublish_whenRunning_thenRestoresInterruptFlagAndRethrows() throws Exception {
+        // Given: Ctrl+C ou o fim do contexto interrompem a espera entre os envios
+        InterruptedException interrupted = new InterruptedException("rodada interrompida");
+        when(publisher.publish(any(), any(), anyInt(), any())).thenThrow(interrupted);
+        when(sender.histogramOf(any())).thenReturn(new PartitionHistogram(Topics.PARTITIONS));
+
+        // When
+        InterruptedException error = assertThrows(InterruptedException.class, runner::run);
+        boolean flagRestored = Thread.interrupted();
+
+        // Then
+        assertThat(error).isSameAs(interrupted);
+        assertThat(flagRestored).isTrue();
+        verify(sender).flush();
     }
 }

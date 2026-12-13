@@ -26,3 +26,68 @@ parse_arm_status() {
   tr '{' '\n' | grep '"group"' \
     | sed -nE 's/.*"group":"([^"]*)".*"totalLag":([0-9]+),"totalEvents":([0-9]+).*"maxPartitionLag":([0-9]+),"processed":([0-9]+).*/\1 \2 \3 \4 \5/p'
 }
+
+# Conta os membros do group $1 na saída do kafka-consumer-groups --describe --members (stdout e stderr) lida na entrada.
+# O comando sai com 0 mesmo sem broker, então só a saída prova que ele respondeu: o cabeçalho GROUP ou o group
+# inexistente. Sem isso, um Kafka fora do ar contaria como "nenhum membro" e a rodada começaria assim mesmo
+count_members() {
+  local out
+  out=$(cat)
+  printf '%s\n' "$out" | grep -qE '^GROUP |GroupIdNotFoundException' || return 1
+  # O grep -c sai com 1 quando conta 0, e aqui 0 membros é resposta válida
+  printf '%s\n' "$out" | grep -cE "^$1 " || true
+}
+
+# Grava em $1, a cada $3 s, uma linha "segundos,braço,totalLag,maxPartitionLag" por braço, contando de $2 (R22).
+# A linha é montada antes e gravada pelo próprio laço: com o laço morto, um curl ainda em andamento não grava depois
+lag_sampler() {
+  local file=$1 t0=$2 interval=$3 now lines
+  while true; do
+    now=$(( $(date +%s) - t0 ))
+    lines=$(arm_status | awk -v t="$now" '{printf "%d,%s,%d,%d\n", t, $1, $2, $4}')
+    [ -n "$lines" ] && printf '%s\n' "$lines" >> "$file"
+    sleep "$interval"
+  done
+}
+
+# Para o lag_sampler e esquece o PID: o trap de saída não mata depois um processo que reusou o número
+stop_sampler() {
+  kill "$SAMPLER_PID" 2>/dev/null; wait "$SAMPLER_PID" 2>/dev/null
+  SAMPLER_PID=""
+}
+
+# Status do consumer e prova de vida, usados na cauda
+consumer_status() { curl -sf -m 5 localhost:8080/experiment/status; }
+consumer_alive() { curl -sf -m 5 localhost:8080/actuator/health >/dev/null; }
+
+# Etapa 6: espera cada braço zerar o lag com tudo processado, até $3 s depois do fim da produção ($2, epoch).
+# Preenche TAIL (braço -> segundos, declarado com declare -A por quem chama) e LAST_STATUS, o último status lido.
+# Um braço que não terminou deixa TIMEOUT em $1 (producer.txt), também quando o consumer para de responder:
+# sem a marca, a rodada cortada pareceria completa. $4 é o log do consumer, citado na mensagem
+wait_tail() {
+  local producer_txt=$1 end=$2 limit=$3 app_log=$4 elapsed status arm lag events processed
+  DONE=0
+  while true; do
+    elapsed=$(( $(date +%s) - end ))
+    if status=$(consumer_status); then
+      LAST_STATUS=$status
+    elif consumer_alive; then
+      status=""  # falha passageira: nenhum braço termina nesta volta, e o limite continua valendo
+    else
+      echo "o consumer parou de responder durante a cauda (${elapsed}s depois da produção); ver $app_log" \
+        | tee -a "$producer_txt"
+      echo TIMEOUT >> "$producer_txt"
+      CONSUMER_DOWN=1
+      return 0
+    fi
+    while read -r arm lag events _ processed; do
+      [ -z "${arm:-}" ] && continue
+      if [ -z "${TAIL[$arm]:-}" ] && arm_finished "$lag" "$events" "$processed"; then
+        TAIL[$arm]=$elapsed; DONE=$((DONE + 1))
+      fi
+    done < <(printf '%s' "$status" | parse_arm_status)
+    [ "$DONE" -eq 3 ] && return 0
+    if [ "$elapsed" -gt "$limit" ]; then echo TIMEOUT >> "$producer_txt"; return 0; fi
+    sleep 1
+  done
+}

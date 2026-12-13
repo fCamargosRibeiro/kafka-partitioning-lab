@@ -21,7 +21,7 @@ class ServiceOrderMetricsTest {
     private final ServiceOrderMetrics metrics = new ServiceOrderMetrics(registry, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
-    void dadoTimerDeLatencia_quandoRegistrarUmaAmostraEmCadaBraco_devePublicarBucketsFinitosAcimaDeDezMinutosNosTres() {
+    void givenLatencyTimer_whenRecordingOneSamplePerArm_thenPublishesFiniteBucketsAboveTenMinutesForAllThree() {
         // Given
         long twentyMinutesAgo = NOW.minusSeconds(20 * 60).toEpochMilli();
 
@@ -43,7 +43,7 @@ class ServiceOrderMetricsTest {
     }
 
     @Test
-    void dadoLatenciaDeUmStartAnterior_quandoZerarOBraco_deveEsvaziarSoOsPercentisDele() {
+    void givenLatencyFromPreviousStart_whenResettingArm_thenClearsOnlyItsPercentiles() {
         // Given
         long oneSecondAgo = NOW.minusSeconds(1).toEpochMilli();
         metrics.recordProcessed(ExperimentTopic.ROUND_ROBIN, 0, oneSecondAgo);

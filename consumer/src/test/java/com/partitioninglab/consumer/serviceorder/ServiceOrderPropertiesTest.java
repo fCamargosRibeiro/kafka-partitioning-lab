@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class ServiceOrderPropertiesTest {
 
     @Test
-    void dadoProtocoloClassic_quandoGerarConfigs_deveUsarCooperativeStickyAssignor() {
+    void givenClassicProtocol_whenBuildingConfigs_thenUsesCooperativeStickyAssignor() {
         // Given
         ServiceOrderProperties properties = new ServiceOrderProperties(10, Duration.ZERO, "classic");
 
@@ -27,7 +27,7 @@ class ServiceOrderPropertiesTest {
     }
 
     @Test
-    void dadoProtocoloConsumer_quandoGerarConfigs_deveDefinirSoOProtocoloSemAssignor() {
+    void givenConsumerProtocol_whenBuildingConfigs_thenSetsOnlyProtocolWithoutAssignor() {
         // Given
         ServiceOrderProperties properties = new ServiceOrderProperties(10, Duration.ZERO, "consumer");
 
@@ -39,7 +39,7 @@ class ServiceOrderPropertiesTest {
     }
 
     @Test
-    void dadoProtocoloDesconhecido_quandoGerarConfigs_deveLancarIllegalArgumentException() {
+    void givenUnknownProtocol_whenBuildingConfigs_thenThrowsIllegalArgumentException() {
         // Given
         ServiceOrderProperties properties = new ServiceOrderProperties(10, Duration.ZERO, "eager");
 

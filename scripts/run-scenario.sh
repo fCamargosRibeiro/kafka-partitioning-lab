@@ -56,15 +56,16 @@ wait_health() {
 }
 
 kafka_groups() {
-  docker compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 "$@" 2>/dev/null
+  docker compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 "$@"
 }
 
 # Membros ativos nos três groups. Uma rodada só começa com os groups vazios: consumers de um processo morto
-# à força ficam no group até o session timeout (45 s) e distorcem a medição.
+# à força ficam no group até o session timeout (45 s) e distorcem a medição. Sai com 1 se o Kafka não respondeu
 members() {
-  local total=0
+  local total=0 n
   for arm in $ARMS; do
-    n=$(kafka_groups --describe --group "partitioning-lab.$arm" --members | grep -cE "^partitioning-lab.$arm ")
+    n=$(kafka_groups --describe --group "partitioning-lab.$arm" --members 2>&1 | count_members "partitioning-lab.$arm") \
+      || return 1
     total=$((total + n))
   done
   echo $total
@@ -73,7 +74,7 @@ members() {
 # Partições com dono nos três groups, uma linha "group partição consumidor" por partição atribuída
 assignment() {
   kafka_groups --describe --group partitioning-lab.round-robin --group partitioning-lab.by-type-status \
-      --group partitioning-lab.kafka-default \
+      --group partitioning-lab.kafka-default 2>/dev/null \
     | awk '$1 ~ /^partitioning-lab\./ && $7 != "-" && $7 != "" {print $1, $3, $7}' | sort
 }
 
@@ -98,8 +99,12 @@ cleanup() {
 trap cleanup EXIT
 
 # 1. Groups vazios
-for i in $(seq 1 60); do [ "$(members)" -eq 0 ] && break; sleep 2; done
-echo "membros nos groups antes da rodada: $(members)" > "$RESULTS/producer.txt"
+for i in $(seq 1 60); do
+  MEMBERS=$(members) || { echo "o Kafka não respondeu à consulta dos groups; ver docker compose ps" >&2; exit 1; }
+  [ "$MEMBERS" -eq 0 ] && break
+  sleep 2
+done
+echo "membros nos groups antes da rodada: $MEMBERS" > "$RESULTS/producer.txt"
 
 # 2. Recria os tópicos, sem publicar
 java -jar "$PRODUCER_JAR" --duration=0s > "$LOGS/producer-reset.log" 2>&1 \
@@ -136,15 +141,11 @@ grep -q "Carga:" "$LOGS/producer.log" \
   || echo "aviso: o producer não logou 'Carga:' em 30 s; o tempo do lag.csv pode estar deslocado" | tee -a "$RESULTS/producer.txt"
 T0=$(date +%s)
 echo "segundos,braco,totalLag,maxPartitionLag" > "$RESULTS/lag.csv"
-(
-  while true; do
-    NOW=$(( $(date +%s) - T0 ))
-    arm_status | awk -v t="$NOW" '{printf "%d,%s,%d,%d\n", t, $1, $2, $4}' >> "$RESULTS/lag.csv"
-    sleep 5
-  done
-) &
+lag_sampler "$RESULTS/lag.csv" "$T0" 5 &
 SAMPLER_PID=$!
 wait $PRODUCER_PID; PRODUCER_EXIT=$?
+# O processo terminou: o trap de saída não deve matar outro que reuse o número
+PRODUCER_PID=""
 PRODUCER_END=$(date +%s)
 # Na mesma escala do lag.csv: o Comparativo.java marca este instante no gráfico
 echo "fim da produção em $(( PRODUCER_END - T0 ))s" >> "$RESULTS/producer.txt"
@@ -152,35 +153,20 @@ grep -E "partições usadas" "$LOGS/producer.log" | sed -E 's/^.*(service-orders
 [ "$PRODUCER_EXIT" -eq 0 ] || echo "producer terminou com erro (código $PRODUCER_EXIT); ver $LOGS/producer.log" >> "$RESULTS/producer.txt"
 
 # 6. Cauda: espera cada braço zerar o lag com tudo processado, até DURATION + 30 min; 7. tempo de cauda por braço
-# Contador à parte: com set -u, ${#TAIL[@]} falha enquanto o array está vazio
-declare -A TAIL; DONE=0
-while true; do
-  ELAPSED=$(( $(date +%s) - PRODUCER_END ))
-  # Sem o status, nenhum braço terminaria: com o consumer fora do ar, a espera iria até o limite sem aviso
-  if ! STATUS=$(curl -sf -m 5 localhost:8080/experiment/status); then
-    if ! curl -sf -m 5 localhost:8080/actuator/health >/dev/null; then
-      echo "o consumer parou de responder durante a cauda (${ELAPSED}s depois da produção); ver $LOGS/app1.log" \
-        | tee -a "$RESULTS/producer.txt"
-      break
-    fi
-    STATUS=""  # falha passageira: nenhum braço termina nesta volta, e o limite continua valendo
-  fi
-  while read -r arm lag events _ processed; do
-    [ -z "${arm:-}" ] && continue
-    if [ -z "${TAIL[$arm]:-}" ] && arm_finished "$lag" "$events" "$processed"; then
-      TAIL[$arm]=$ELAPSED; DONE=$((DONE + 1))
-    fi
-  done < <(printf '%s' "$STATUS" | parse_arm_status)
-  [ "$DONE" -eq 3 ] && break
-  if [ "$ELAPSED" -gt "$TAIL_LIMIT" ]; then echo TIMEOUT >> "$RESULTS/producer.txt"; break; fi
-  sleep 1
-done
-kill $SAMPLER_PID 2>/dev/null; wait $SAMPLER_PID 2>/dev/null
+# Contador à parte (DONE, no wait_tail): com set -u, ${#TAIL[@]} falha enquanto o array está vazio
+declare -A TAIL; LAST_STATUS=""; CONSUMER_DOWN=""
+wait_tail "$RESULTS/producer.txt" "$PRODUCER_END" "$TAIL_LIMIT" "$LOGS/app1.log"
+stop_sampler
 # Um braço que não zerou dentro do limite fica fora do arquivo, e o TIMEOUT fica no producer.txt
 for arm in $ARMS; do [ -n "${TAIL[$arm]:-}" ] && echo "$arm ${TAIL[$arm]}"; done > "$RESULTS/tailSeconds.txt"
 
-# Resultado: status de cada braço e mensagens processadas por thread (instância, thread, total)
-curl -s -m 5 localhost:8080/experiment/status > "$RESULTS/status.json"
+# Resultado: status de cada braço e mensagens processadas por thread (instância, thread, total).
+# Com o consumer fora do ar, o status.json fica com o último status lido na cauda, e não com uma resposta vazia
+if [ -n "$CONSUMER_DOWN" ]; then
+  printf '%s' "$LAST_STATUS" > "$RESULTS/status.json"
+else
+  curl -s -m 5 localhost:8080/experiment/status > "$RESULTS/status.json"
+fi
 curl -sf -m 5 localhost:8080/actuator/prometheus 2>/dev/null | grep -E '^spring_kafka_listener_seconds_count\{' \
   | sed -E 's/.*name="([^"]*)".*result="([^"]*)".* ([0-9.E]+)$/\1 \2 \3/' \
   | awk '$2=="success"{printf "8080 %s %d\n", $1, $3}' | sort -k2,2V > "$RESULTS/threads.txt"

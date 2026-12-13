@@ -80,7 +80,7 @@ class DrainMonitorTest {
     }
 
     @Test
-    void dadoMensagensComCommitParcial_quandoMonitorar_deveCalcularLagEventosEParticoesVazias() {
+    void givenPartiallyCommittedMessages_whenMonitoring_thenComputesLagEventsAndEmptyPartitions() {
         // Given
         partition(0, 0, 10);
         partition(1, 5, 8);
@@ -102,7 +102,7 @@ class DrainMonitorTest {
     }
 
     @Test
-    void dadoCommitAnteriorAoInicioDoLog_quandoMonitorar_deveContarOLagAPartirDoInicio() {
+    void givenCommitBeforeLogStart_whenMonitoring_thenCountsLagFromLogStart() {
         // Given
         partition(0, 5, 10);
         commit(0, 2);
@@ -115,7 +115,7 @@ class DrainMonitorTest {
     }
 
     @Test
-    void dadoLagZeradoAntesDoStart_quandoMonitorar_deveFicarIdleSemDrain() {
+    void givenZeroLagBeforeStart_whenMonitoring_thenStaysIdleWithoutDrain() {
         // Given
         partition(0, 0, 10);
         commit(0, 10);
@@ -133,7 +133,7 @@ class DrainMonitorTest {
     }
 
     @Test
-    void dadoBracoIniciadoComLag_quandoMonitorar_deveFicarRunningSemDrain() {
+    void givenStartedArmWithLag_whenMonitoring_thenStaysRunningWithoutDrain() {
         // Given
         partition(0, 0, 10);
         drainMonitor.markStarted(ExperimentTopic.ROUND_ROBIN, Instant.now());
@@ -148,7 +148,7 @@ class DrainMonitorTest {
     }
 
     @Test
-    void dadoBracoIniciadoETopicoVazio_quandoMonitorar_deveFicarRunningSemDrain() {
+    void givenStartedArmAndEmptyTopic_whenMonitoring_thenStaysRunningWithoutDrain() {
         // Given
         drainMonitor.markStarted(ExperimentTopic.ROUND_ROBIN, Instant.now());
 
@@ -163,7 +163,7 @@ class DrainMonitorTest {
     }
 
     @Test
-    void dadoBracoIniciadoELagZerado_quandoMonitorar_deveMarcarDrainedComTempoDeDrain() {
+    void givenStartedArmAndZeroLag_whenMonitoring_thenMarksDrainedWithDrainTime() {
         // Given
         partition(0, 0, 10);
         drainMonitor.markStarted(ExperimentTopic.ROUND_ROBIN, Instant.now());
@@ -181,7 +181,7 @@ class DrainMonitorTest {
     }
 
     @Test
-    void dadoMudancaDeAtribuicaoAntesDoStart_quandoDrenar_deveIgnorarAEstabilizacao() {
+    void givenAssignmentChangeBeforeStart_whenDraining_thenIgnoresSettlement() {
         // Given
         partition(0, 0, 10);
         assignmentTracker.onPartitionsAssigned(List.of(new TopicPartition(ROUND_ROBIN_TOPIC, 0)));
@@ -200,7 +200,7 @@ class DrainMonitorTest {
     }
 
     @Test
-    void dadoMudancaDeAtribuicaoDepoisDoStart_quandoDrenar_deveCalcularDrainEstavelArredondado() {
+    void givenAssignmentChangeAfterStart_whenDraining_thenComputesRoundedStableDrain() {
         // Given
         partition(0, 0, 10);
         drainMonitor.markStarted(ExperimentTopic.ROUND_ROBIN, Instant.now());
@@ -221,7 +221,7 @@ class DrainMonitorTest {
     }
 
     @Test
-    void dadoLagQueSobeEDepoisZera_quandoMonitorar_deveGuardarOMaiorLagDeUmaParticaoComoPico() {
+    void givenLagThatRisesThenDropsToZero_whenMonitoring_thenKeepsLargestPartitionLagAsPeak() {
         // Given
         partition(0, 0, 10);
         partition(1, 0, 4);
@@ -240,7 +240,7 @@ class DrainMonitorTest {
     }
 
     @Test
-    void dadoPicoDeUmaRodadaAnterior_quandoIniciarDeNovo_deveZerarOPico() {
+    void givenPeakFromPreviousRun_whenStartingAgain_thenResetsPeak() {
         // Given
         partition(0, 0, 10);
         drainMonitor.markStarted(ExperimentTopic.ROUND_ROBIN, Instant.now());
@@ -256,7 +256,7 @@ class DrainMonitorTest {
     }
 
     @Test
-    void dadoLagAntesDoStart_quandoMonitorar_deveIgnorarEsseLagNoPico() {
+    void givenLagBeforeStart_whenMonitoring_thenLeavesItOutOfPeak() {
         // Given
         partition(0, 0, 10);
 
@@ -268,7 +268,7 @@ class DrainMonitorTest {
     }
 
     @Test
-    void dadoStartDuranteUmaLeituraDeOffsets_quandoALeituraTerminar_deveIgnorarOLagAnteriorNoPico() {
+    void givenStartDuringOffsetRead_whenReadFinishes_thenLeavesEarlierLagOutOfPeak() {
         // Given: a leitura começa antes do start (thread do agendador) e termina depois dele (thread HTTP)
         partition(0, 0, 5_000);
         whileReadingCommits = () -> drainMonitor.markStarted(ExperimentTopic.ROUND_ROBIN, Instant.now());
@@ -283,7 +283,7 @@ class DrainMonitorTest {
     }
 
     @Test
-    void dadoStartDuranteUmaLeituraComLagZerado_quandoALeituraTerminar_deveManterANovaRodadaEmAndamento() {
+    void givenStartDuringReadWithZeroLag_whenReadFinishes_thenKeepsNewRunRunning() {
         // Given: os commits já estão no fim (consumer reiniciado sem recriar o tópico) e o start chega no meio da leitura
         partition(0, 0, 10);
         commit(0, 10);
@@ -299,7 +299,7 @@ class DrainMonitorTest {
     }
 
     @Test
-    void dadoBracoIniciado_quandoMarcarOStart_deveZerarALatenciaDoBraco() {
+    void givenStartedArm_whenMarkingStart_thenResetsArmLatency() {
         // Given / When
         drainMonitor.markStarted(ExperimentTopic.ROUND_ROBIN, Instant.now());
 
@@ -309,7 +309,7 @@ class DrainMonitorTest {
     }
 
     @Test
-    void dadoLatenciasNoComponente_quandoConsultarStatus_deveTrazerPercentisEMaximoDoBraco() {
+    void givenLatenciesInComponent_whenQueryingStatus_thenReturnsArmPercentilesAndMax() {
         // Given
         when(serviceOrder.latency(ExperimentTopic.ROUND_ROBIN))
                 .thenReturn(Optional.of(new LatencySnapshot(120.0, 950.0, 1_480.0, 2_003.0)));
@@ -325,7 +325,7 @@ class DrainMonitorTest {
     }
 
     @Test
-    void dadoBracoSemEventosProcessados_quandoConsultarStatus_deveTrazerLatenciasNulas() {
+    void givenArmWithoutProcessedEvents_whenQueryingStatus_thenReturnsNullLatencies() {
         // Given
         when(serviceOrder.latency(ExperimentTopic.ROUND_ROBIN)).thenReturn(Optional.empty());
 
@@ -340,7 +340,7 @@ class DrainMonitorTest {
     }
 
     @Test
-    void dadoLeituraInterrompidaNoPrimeiroBraco_quandoMonitorar_deveRestaurarAInterrupcaoSemLerOSegundoBraco() {
+    void givenInterruptedReadOnFirstArm_whenMonitoring_thenRestoresInterruptWithoutReadingSecondArm() {
         // Given
         interruptedTopic = ROUND_ROBIN_TOPIC;
 
@@ -354,7 +354,7 @@ class DrainMonitorTest {
     }
 
     @Test
-    void dadoErroDeLeituraNoPrimeiroBraco_quandoMonitorar_deveLerOSegundoBracoMesmoAssim() {
+    void givenReadErrorOnFirstArm_whenMonitoring_thenStillReadsSecondArm() {
         // Given
         failingTopic = ROUND_ROBIN_TOPIC;
 

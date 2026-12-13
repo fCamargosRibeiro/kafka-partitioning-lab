@@ -31,4 +31,51 @@ STATUS='[{"group":"round-robin","state":"RUNNING","totalLag":3,"totalEvents":10,
 check "status válido vira uma linha por braço" "round-robin 3 10 1 7" "$(printf '%s' "$STATUS" | parse_arm_status)"
 check "resposta fora do formato não vira linha" "" "$(printf '%s' '{"group":"x","erro":"oops"}' | parse_arm_status)"
 
+# count_members: lê a saída do kafka-consumer-groups --describe --members e só conta se o broker respondeu
+members_of() { printf '%s\n' "$2" | count_members "$1" || echo "erro"; }
+HEADER="GROUP                        CONSUMER-ID   HOST   CLIENT-ID   #PARTITIONS"
+check "dois membros são contados" "2" "$(members_of partitioning-lab.round-robin "$HEADER
+partitioning-lab.round-robin c1 /1.2.3.4 c1 50
+partitioning-lab.round-robin c2 /1.2.3.4 c2 50")"
+check "group sem membros conta 0" "0" "$(members_of partitioning-lab.round-robin "
+Consumer group 'partitioning-lab.round-robin' has no active members.
+
+$HEADER")"
+check "group inexistente conta 0" "0" \
+  "$(members_of partitioning-lab.x "Error: Executing consumer group command failed due to org.apache.kafka.common.errors.GroupIdNotFoundException: Group partitioning-lab.x not found.")"
+check "broker inacessível é erro, e não 0 membros" "erro" \
+  "$(members_of partitioning-lab.x "[2026-12-13 15:25:10,420] WARN [AdminClient clientId=adminclient-1] Connection to node -1 (localhost/127.0.0.1:9999) could not be established.")"
+check "saída vazia (docker fora do ar) é erro" "erro" "$(members_of partitioning-lab.x "")"
+
+WORK=$(mktemp -d)
+
+# lag_sampler e stop_sampler: depois de parar o amostrador, uma amostra em andamento não chega ao arquivo
+arm_status() { sleep 1; echo "round-robin 3 10 1 7"; }
+lag_sampler "$WORK/lag.csv" "$(date +%s)" 5 &
+SAMPLER_PID=$!
+sleep 0.3
+stop_sampler
+sleep 1.5
+check "amostra em andamento não entra no lag.csv depois do stop" "0" "$(cat "$WORK/lag.csv" 2>/dev/null | grep -c .)"
+check "stop_sampler esquece o PID" "" "${SAMPLER_PID:-}"
+
+# wait_tail: espera cada braço terminar, e grava TIMEOUT quando a rodada é cortada
+FINISHED='[{"group":"round-robin","totalLag":0,"totalEvents":10,"maxPartitionLag":0,"processed":10},{"group":"by-type-status","totalLag":0,"totalEvents":10,"maxPartitionLag":0,"processed":10},{"group":"kafka-default","totalLag":0,"totalEvents":10,"maxPartitionLag":0,"processed":11}]'
+consumer_status() { printf '%s' "$FINISHED"; }
+consumer_alive() { return 0; }
+: > "$WORK/producer.txt"; declare -A TAIL=(); CONSUMER_DOWN=""; LAST_STATUS=""
+wait_tail "$WORK/producer.txt" "$(date +%s)" 60 app1.log > /dev/null
+check "braços terminados entram no TAIL" "3" "${#TAIL[@]}"
+check "rodada completa não grava TIMEOUT" "0" "$(grep -c '^TIMEOUT$' "$WORK/producer.txt")"
+check "o último status lido fica guardado" "$FINISHED" "$LAST_STATUS"
+
+consumer_status() { return 1; }
+consumer_alive() { return 1; }
+: > "$WORK/producer.txt"; declare -A TAIL=(); CONSUMER_DOWN=""; LAST_STATUS=""
+wait_tail "$WORK/producer.txt" "$(date +%s)" 60 app1.log > /dev/null
+check "consumer fora do ar grava TIMEOUT" "1" "$(grep -c '^TIMEOUT$' "$WORK/producer.txt")"
+check "consumer fora do ar fica marcado" "1" "$CONSUMER_DOWN"
+check "consumer fora do ar é explicado no producer.txt" "1" "$(grep -c 'parou de responder' "$WORK/producer.txt")"
+rm -rf "$WORK"
+
 [ "$FAILURES" -eq 0 ] && echo "todos os testes passaram" || { echo "$FAILURES teste(s) falharam"; exit 1; }

@@ -54,7 +54,7 @@ class TopicResetterTest {
     private final TopicResetter topicResetter = new TopicResetter(adminClient);
 
     @Test
-    void dadoSoUmTopicoExistente_quandoResetar_deveApagarSoEleERecriarOsDois() throws Exception {
+    void givenOnlyOneExistingTopic_whenResetting_thenDeletesOnlyItAndRecreatesBoth() throws Exception {
         // Given
         existingTopics.add(ROUND_ROBIN);
 
@@ -68,7 +68,7 @@ class TopicResetterTest {
     }
 
     @Test
-    void dadoNenhumTopicoExistente_quandoResetar_deveCriarSemApagar() throws Exception {
+    void givenNoExistingTopic_whenResetting_thenCreatesWithoutDeleting() throws Exception {
         // When
         topicResetter.reset(ALL);
 
@@ -78,7 +78,7 @@ class TopicResetterTest {
     }
 
     @Test
-    void dadoNomeAindaOcupadoPelaExclusao_quandoResetar_deveTentarCriarDeNovoAteConseguir() throws Exception {
+    void givenNameStillTakenByDeletion_whenResetting_thenRetriesCreationUntilItSucceeds() throws Exception {
         // Given
         existingTopics.add(ROUND_ROBIN);
         createAttemptsWhileDeleting.put(ROUND_ROBIN, 2);
@@ -91,7 +91,7 @@ class TopicResetterTest {
     }
 
     @Test
-    void dadoParticoesAindaSemLider_quandoResetar_deveEsperarTodasTeremLider() throws Exception {
+    void givenPartitionsWithoutLeaderYet_whenResetting_thenWaitsForAllToHaveLeader() throws Exception {
         // Given
         describeAnswers.addAll(List.of("unknown", "no-leader", "leader"));
 
@@ -103,7 +103,7 @@ class TopicResetterTest {
     }
 
     @Test
-    void dadoContextoEncerrando_quandoDestruir_deveFecharOClienteComTimeoutCurto() {
+    void givenContextShuttingDown_whenDestroying_thenClosesClientWithShortTimeout() {
         // When
         topicResetter.closeAdminClient();
 

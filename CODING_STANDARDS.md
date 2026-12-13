@@ -16,7 +16,7 @@ Não adicionar dependência sem justificativa na spec.
 ## 2. Idioma
 
 - Código (pacotes, classes, métodos, variáveis): inglês.
-- Nomes de métodos de teste: português.
+- Nomes de métodos de teste: inglês, no padrão da seção 4.
 - Specs, documentação e README: português.
 
 ## 3. Organização
@@ -73,7 +73,7 @@ Regras:
 | Consumo de eventos | `<Feature>Consumer` | `OrderConsumer` |
 | Códigos de erro | `<Feature>AppExceptionCode` | `OrderAppExceptionCode` |
 | Classe de teste | `<ClasseTestada>Test` | `OrderServiceTest` |
-| Método de teste | `dado[Contexto]_quando[Metodo]_deve[Resultado]` | `dadoPedidoInexistente_quandoBuscar_deveRetornarVazio` |
+| Método de teste | `given<Context>_when<Action>_then<Outcome>` | `givenMissingHeader_whenRequestArrives_thenGeneratesCorrelationId` |
 | Provider de teste | `<Entidade>Provider` | `OrderProvider` |
 
 Outros nomes:

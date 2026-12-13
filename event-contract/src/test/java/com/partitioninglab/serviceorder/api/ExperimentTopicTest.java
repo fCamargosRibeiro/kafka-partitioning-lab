@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class ExperimentTopicTest {
 
     @Test
-    void dadoBracosConhecidos_quandoBuscarPeloBraco_deveRetornarOTopicoDeCadaUm() {
+    void givenKnownArms_whenLookingUpByArm_thenReturnsEachTopic() {
         // When
         Optional<ExperimentTopic> roundRobin = ExperimentTopic.findByArm("round-robin");
         Optional<ExperimentTopic> byTypeStatus = ExperimentTopic.findByArm("by-type-status");
@@ -23,7 +23,7 @@ class ExperimentTopicTest {
     }
 
     @Test
-    void dadoBracoDesconhecido_quandoBuscarPeloBraco_deveRetornarVazio() {
+    void givenUnknownArm_whenLookingUpByArm_thenReturnsEmpty() {
         // When
         Optional<ExperimentTopic> topic = ExperimentTopic.findByArm("balance");
 
@@ -32,7 +32,7 @@ class ExperimentTopicTest {
     }
 
     @Test
-    void dadoBracoDesconhecido_quandoConverterComFromArm_deveLancarIllegalArgumentException() {
+    void givenUnknownArm_whenConvertingWithFromArm_thenThrowsIllegalArgumentException() {
         // When / Then
         IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> ExperimentTopic.fromArm("balance"));
         assertThat(error).hasMessage("Braço desconhecido: balance");

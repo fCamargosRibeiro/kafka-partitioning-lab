@@ -5,6 +5,9 @@ import com.partitioninglab.serviceorder.api.PartitioningStrategy;
 import com.partitioninglab.serviceorder.api.ServiceOrderEvent;
 import com.partitioninglab.serviceorder.api.ServiceOrderEventProvider;
 import com.partitioninglab.serviceorder.api.StatusType;
+import com.partitioninglab.serviceorder.api.Topics;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.RoundRobinPartitioner;
 import org.junit.jupiter.api.AfterEach;
@@ -22,6 +25,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.KafkaContainer;
 
 import java.time.Duration;
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Random;
@@ -49,7 +53,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Corretude do fluxo (não é o benchmark): os eventos chegam aos três tópicos, a chave tipo+status
  * ocupa no máximo 30 partições, o round-robin (publicado com o {@code RoundRobinPartitioner}, como no load-producer)
  * espalha os eventos por mais partições, os três braços drenam com percentis de latência e pico de fila no status,
- * e o evento OPEN chega ao processor de OPEN.
+ * as métricas do dashboard saem separadas por braço, e o evento OPEN chega ao processor de OPEN.
  * O experimento é ligado e acompanhado pelos endpoints públicos, como no script dos cenários.
  * Precisa de Docker; sem Docker o teste é pulado.
  */
@@ -75,15 +79,18 @@ class PartitioningExperimentIntegrationTest {
     private final KafkaTemplate<String, ServiceOrderEvent> kafkaTemplate;
     private final KafkaTemplate<String, ServiceOrderEvent> roundRobinTemplate;
     private final MockMvc mockMvc;
+    private final MeterRegistry meterRegistry;
 
     @MockitoSpyBean
     private OpenProcessor openProcessor;
 
-    PartitioningExperimentIntegrationTest(KafkaTemplate<String, ServiceOrderEvent> kafkaTemplate, MockMvc mockMvc) {
+    PartitioningExperimentIntegrationTest(KafkaTemplate<String, ServiceOrderEvent> kafkaTemplate, MockMvc mockMvc,
+                                          MeterRegistry meterRegistry) {
         this.kafkaTemplate = kafkaTemplate;
         this.roundRobinTemplate = new KafkaTemplate<>(kafkaTemplate.getProducerFactory(),
                 Map.of(ProducerConfig.PARTITIONER_CLASS_CONFIG, RoundRobinPartitioner.class));
         this.mockMvc = mockMvc;
+        this.meterRegistry = meterRegistry;
     }
 
     @AfterEach
@@ -94,7 +101,7 @@ class PartitioningExperimentIntegrationTest {
     // R30: limita só o método (sem a subida do container e do contexto); o tempo total por protocolo é medido na T6
     @Test
     @Timeout(value = 2, unit = TimeUnit.MINUTES)
-    void dadoMesmosEventosNosTresBracos_quandoIniciarOExperimento_deveDrenarTudoComPoucasParticoesPorTipoStatus() throws Exception {
+    void givenSameEventsInAllThreeArms_whenExperimentStarts_thenDrainsEverythingWithFewTypeStatusPartitions() throws Exception {
         // Given
         Map<ExperimentTopic, Set<Integer>> partitions = new EnumMap<>(ExperimentTopic.class);
         for (ExperimentTopic topic : ExperimentTopic.values()) {
@@ -142,6 +149,25 @@ class PartitioningExperimentIntegrationTest {
         assertThat(openEvents).isPositive();
         verify(openProcessor, times(expectedOpenCalls)).handle(argThat(event -> event.statusType() == StatusType.OPEN));
         verify(openProcessor, times(expectedOpenCalls)).handle(any());
+
+        // R14: as métricas que o dashboard consulta, separadas por braço pela tag group
+        for (ExperimentTopic topic : ExperimentTopic.values()) {
+            String arm = topic.arm();
+            Collection<Counter> processed = meterRegistry.find("experiment.events.processed").tag("group", arm).counters();
+            assertThat(processed).as("séries de processados por partição em %s", arm).hasSize(Topics.PARTITIONS);
+            assertThat(processed.stream().mapToDouble(Counter::count).sum())
+                    .as("processados em %s", arm)
+                    .isEqualTo(EVENTS);
+            assertThat(meterRegistry.get("experiment.event.latency").tag("group", arm).timer().count())
+                    .as("amostras de latência em %s", arm)
+                    .isEqualTo(EVENTS);
+            assertThat(meterRegistry.get("experiment.lag.total").tag("group", arm).gauge().value())
+                    .as("lag total em %s", arm)
+                    .isZero();
+            assertThat(meterRegistry.find("experiment.partition.lag").tag("group", arm).gauges())
+                    .as("lag por partição em %s", arm)
+                    .hasSize(Topics.PARTITIONS);
+        }
     }
 
     private KafkaTemplate<String, ServiceOrderEvent> templateFor(ExperimentTopic topic) {

@@ -46,7 +46,7 @@ class ServiceOrderServiceTest {
     private final ServiceOrderMetrics metrics = new ServiceOrderMetrics(registry, Clock.fixed(PROCESSING_END, ZoneOffset.UTC));
 
     @Test
-    void dadoEventoOpen_quandoProcessar_deveDespacharSoParaOProcessorDeOpen() {
+    void givenOpenEvent_whenHandling_thenDispatchesOnlyToOpenProcessor() {
         // Given
         stubSupports(closedProcessor, StatusType.CLOSED);
         stubSupports(openProcessor, StatusType.OPEN);
@@ -62,7 +62,7 @@ class ServiceOrderServiceTest {
     }
 
     @Test
-    void dadoStatusSemProcessor_quandoProcessar_deveNaoDespacharERegistrarAMetrica() {
+    void givenStatusWithoutProcessor_whenHandling_thenDispatchesNothingAndRecordsMetric() {
         // Given
         stubSupports(closedProcessor, StatusType.CLOSED);
         stubSupports(openProcessor, StatusType.OPEN);
@@ -79,7 +79,7 @@ class ServiceOrderServiceTest {
     }
 
     @Test
-    void dadoEventoProcessado_quandoProcessar_deveContarNaParticaoENaLatenciaDoBraco() {
+    void givenProcessedEvent_whenHandling_thenCountsInArmPartitionAndLatency() {
         // Given
         stubSupports(closedProcessor, StatusType.CLOSED);
         stubSupports(openProcessor, StatusType.OPEN);
@@ -98,7 +98,7 @@ class ServiceOrderServiceTest {
     }
 
     @Test
-    void dadoRegistroComTimestampConhecido_quandoProcessar_deveRegistrarNaLatenciaOFimMenosOTimestamp() {
+    void givenRecordWithKnownTimestamp_whenHandling_thenRecordsEndMinusTimestampAsLatency() {
         // Given
         stubSupports(closedProcessor, StatusType.CLOSED);
         stubSupports(openProcessor, StatusType.OPEN);
@@ -114,7 +114,7 @@ class ServiceOrderServiceTest {
     }
 
     @Test
-    void dadoRegistroSemTimestamp_quandoProcessar_deveDescartarAAmostraDeLatencia() {
+    void givenRecordWithoutTimestamp_whenHandling_thenDiscardsLatencySample() {
         // Given
         stubSupports(closedProcessor, StatusType.CLOSED);
         stubSupports(openProcessor, StatusType.OPEN);
@@ -129,7 +129,7 @@ class ServiceOrderServiceTest {
     }
 
     @Test
-    void dadoCustoDeProcessamentoEStatusSemProcessor_quandoProcessar_deveAplicarOCustoMesmoAssim() {
+    void givenProcessingCostAndStatusWithoutProcessor_whenHandling_thenStillAppliesCost() {
         // Given
         stubSupports(closedProcessor, StatusType.CLOSED);
         stubSupports(openProcessor, StatusType.OPEN);

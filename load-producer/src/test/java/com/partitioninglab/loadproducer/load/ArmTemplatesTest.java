@@ -33,7 +33,7 @@ class ArmTemplatesTest {
             config.defaultKafkaTemplate(producerFactory), config.roundRobinKafkaTemplate(producerFactory));
 
     @Test
-    void dadoBracoRoundRobin_quandoBuscarTemplate_deveConfigurarRoundRobinPartitioner() {
+    void givenRoundRobinArm_whenGettingTemplate_thenConfiguresRoundRobinPartitioner() {
         // Given
         ExperimentTopic topic = ExperimentTopic.ROUND_ROBIN;
 
@@ -45,7 +45,7 @@ class ArmTemplatesTest {
     }
 
     @Test
-    void dadoBracosKafkaDefaultEByTypeStatus_quandoBuscarTemplate_deveUsarOProducerSemParticionador() {
+    void givenKafkaDefaultAndByTypeStatusArms_whenGettingTemplate_thenUsesProducerWithoutPartitioner() {
         // Given / When
         Map<String, Object> kafkaDefault = producerConfigOf(ExperimentTopic.KAFKA_DEFAULT);
         Map<String, Object> byTypeStatus = producerConfigOf(ExperimentTopic.BY_TYPE_STATUS);
@@ -56,7 +56,7 @@ class ArmTemplatesTest {
     }
 
     @Test
-    void dadoParticionadorDoRoundRobin_quandoParticionarDezMilEventosEmCemParticoes_deveColocarCemEmCada() throws Exception {
+    void givenRoundRobinPartitioner_whenPartitioningTenThousandEventsOverHundredPartitions_thenPutsHundredInEach() throws Exception {
         // Given
         Class<?> partitionerClass = (Class<?>) producerConfigOf(ExperimentTopic.ROUND_ROBIN).get(ProducerConfig.PARTITIONER_CLASS_CONFIG);
         Partitioner partitioner = (Partitioner) partitionerClass.getDeclaredConstructor().newInstance();

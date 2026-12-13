@@ -13,7 +13,7 @@ class LatencyRecorderTest {
     private final LatencyRecorder recorder = new LatencyRecorder();
 
     @Test
-    void dadoLatenciasDeUmADezMilMs_quandoTirarSnapshot_deveDarPercentisAteUmPorCentoDoExatoEMaximoExato() {
+    void givenLatenciesFromOneToTenThousandMs_whenTakingSnapshot_thenPercentilesWithinOnePercentAndExactMax() {
         // Given: percentil exato por posição (ceil(p × n)) em 1..10.000 é o próprio valor dessa posição
         for (long millis = 1; millis <= 10_000; millis++) {
             recorder.record(millis);
@@ -30,7 +30,7 @@ class LatencyRecorderTest {
     }
 
     @Test
-    void dadoMaximoQueNaoCaiNoLimiteDoBucket_quandoTirarSnapshot_deveDevolverOMaximoExato() {
+    void givenMaxOffBucketBoundary_whenTakingSnapshot_thenReturnsExactMax() {
         // Given: com 2 dígitos significativos, 123.457 ms divide o bucket com vizinhos, mas o máximo é exato
         recorder.record(10);
         recorder.record(123_457);
@@ -43,7 +43,7 @@ class LatencyRecorderTest {
     }
 
     @Test
-    void dadoTodasAsAmostrasIguaisForaDoLimiteDoBucket_quandoTirarSnapshot_deveLimitarOsPercentisAoMaximo() {
+    void givenEqualSamplesOffBucketBoundary_whenTakingSnapshot_thenCapsPercentilesAtMax() {
         // Given: 10.001 ms cai num bucket cujo topo passa do valor real; o status não pode dizer P99 > máximo
         for (int i = 0; i < 100; i++) {
             recorder.record(10_001);
@@ -60,7 +60,7 @@ class LatencyRecorderTest {
     }
 
     @Test
-    void dadoAmostrasDeUmStartAnterior_quandoZerar_deveDevolverVazioEContarSoAsNovas() {
+    void givenSamplesFromPreviousStart_whenResetting_thenReturnsEmptyAndCountsOnlyNewOnes() {
         // Given
         recorder.record(50_000);
         recorder.reset();
@@ -77,7 +77,7 @@ class LatencyRecorderTest {
     }
 
     @Test
-    void dadoLatenciaNegativa_quandoGravar_deveIgnorarSemFalharComoOTimer() {
+    void givenNegativeLatency_whenRecording_thenIgnoresItWithoutFailingLikeTheTimer() {
         // Given: timestamp do registro alguns ms à frente do relógio do consumer
         recorder.record(-3);
 
@@ -89,7 +89,7 @@ class LatencyRecorderTest {
     }
 
     @Test
-    void dadoNenhumaAmostra_quandoTirarSnapshot_deveDevolverVazio() {
+    void givenNoSamples_whenTakingSnapshot_thenReturnsEmpty() {
         // Given / When
         Optional<LatencySnapshot> snapshot = recorder.snapshot();
 

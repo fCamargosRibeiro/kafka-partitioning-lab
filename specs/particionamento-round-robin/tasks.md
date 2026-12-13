@@ -123,7 +123,7 @@ Seam: o gerador executado sobre a pasta de exemplo `scripts/testdata/comparativo
 
 - [x] Teste (vermelho): `comparativo.md` igual ao `comparativo-esperado.md` escrito à mão, GIF animado (`GIF89a` com `NETSCAPE2.0`), cada um dos cinco arquivos ausente encerrando com o nome dele, uma linha inválida em cada arquivo encerrando com o arquivo e a linha, "—" nos percentis de um braço sem eventos e "> limite" num braço fora do `tailSeconds.txt` com `TIMEOUT`. Falhou nos 14 casos, porque o `Comparativo.java` não existia.
 - [x] Implementação: `scripts/Comparativo.java`, executado como arquivo-fonte e sem dependências (regex sobre os formatos do script). A tabela tem uma coluna por braço. Latência abaixo de 1 s fica em ms, e acima em segundos com uma casa.
-- [x] `comparativo.gif` animado: as linhas crescem com eixos fixos (até 120 quadros, 100 ms cada, e 4 s no último), com legenda, rótulos diretos na ponta (afastados quando se sobrepõem, com uma marquinha da cor do braço), linha de fim da produção e o relógio da rodada. As cores são os slots 1–3 da paleta categórica clara da skill (azul, laranja e água), na ordem do `ExperimentTopic`. O validador da paleta não rodou, porque não há Node na máquina; o `palette.md` da skill dá esses três slots como aprovados par a par. Conferido quadro a quadro em PNG.
+- [x] `comparativo.gif` animado, a pedido do usuário (a R24 não pede animação): as linhas crescem com eixos fixos (até 120 quadros, 100 ms cada, e 4 s no último), com legenda, rótulos diretos na ponta (afastados quando se sobrepõem, com uma marquinha da cor do braço), linha de fim da produção e o relógio da rodada. As cores são os slots 1–3 da paleta categórica clara da skill (azul, laranja e água), na ordem do `ExperimentTopic`. O validador da paleta não rodou, porque não há Node na máquina; o `palette.md` da skill dá esses três slots como aprovados par a par. Conferido quadro a quadro em PNG.
 - [x] O fim da produção não estava em nenhum dos cinco arquivos: o script passa a gravar `fim da produção em Ns` no `producer.txt`, na escala do `lag.csv`.
 - [x] Fumaça `RATE=20 DURATION=30s` seguida do gerador: tabela e GIF gerados com os dados reais (P99 de 515 ms no `round-robin`, 2,3 s no `by-type-status` e 33,5 s no `kafka-default`). A pasta da fumaça foi apagada.
 - [x] `gradlew.bat check` com Docker: 71 testes, 0 falhas, 0 pulados. `scenario-functions-test.sh` e `comparativo-test.sh` passam.
@@ -135,6 +135,19 @@ Regras: R31. Critério: CA11.
 - [x] Rodada `RATE=100 DURATION=10m scripts/run-scenario.sh 100 uniform` (2026-12-13), gravada em `docs/results/round-robin-continuo/100-uniform/`, com o comparativo. O producer terminou sem erro (60.000 eventos por tópico, maior atraso de 169 ms), e os três braços zeraram o lag dentro do limite, sem `TIMEOUT`. Resultado: P99 de 531 ms no `round-robin`, 181,2 s no `kafka-default` e 1.253,4 s no `by-type-status`. Maior fila numa partição: 1, 668 e 2.975. Lag zerado 1 s, 131 s e 1.476 s depois da produção.
 - [x] README reescrito no topo: hipótese, os três braços, uma thread por partição, carga abaixo da capacidade, o resultado com a tabela, o GIF e a leitura (hipótese confirmada), `RATE`/`DURATION`, `all`, os arquivos da rodada, o comparativo, os campos novos do status e os testes em bash. A bateria `balanced` x `by-type-status` virou a seção "Bateria anterior", com o texto e os números intactos e o aviso de que os comandos dela não existem mais. O `docs/README.md` ganhou a pasta `round-robin-continuo`.
 - [x] Correção encontrada na rodada (T9): os eventos por thread saíam sem separador de milhar (`0–4073`), ao contrário das outras linhas da tabela. O teste de regressão no `comparativo-test.sh` usa totais acima de mil e falhou antes da correção. O comparativo da rodada foi gerado de novo, e a tabela do README foi atualizada.
+
+## T11. Métricas por braço no teste de componente
+
+Regras: R14, R30. Critério: CA8 (métricas). Achado da revisão geral: o teste de componente só conferia o `/experiment/status`.
+
+Seam confirmado com o usuário: o teste de componente existente (os dois protocolos), lendo o `MeterRegistry` do contexto depois que os braços zeram o lag.
+
+- [x] Teste: para cada braço, `experiment.events.processed{group}` com 100 séries que somam 300, `experiment.event.latency{group}` com 300 amostras, `experiment.lag.total{group}` em 0 e 100 séries de `experiment.partition.lag{group}`. Passou de primeira, porque as métricas já existiam. Prova de que ele pega uma falha:
+  - Sem a tag `group` no contador de processados, o teste falhou, mas antes das asserções novas. Os três braços passaram a dividir o contador, e o `processed` do status, que soma esses contadores, mostrou 900.
+  - Sem a tag `group` no timer de latência, que o status não lê, a asserção nova falhou: `MeterNotFoundException` para `experiment.event.latency` com `group=round-robin`.
+  - As duas mudanças foram desfeitas.
+- [x] `gradlew.bat check --rerun-tasks` com Docker: 71 testes, 0 falhas, 0 pulados. Testes de componente: 9,2 s no clássico e 19,4 s no KIP-848. `scenario-functions-test.sh` e `comparativo-test.sh` passam.
+- [x] Nomes de teste em inglês, a pedido do usuário: o CODING_STANDARDS §2 e §4 passa a usar `given<Context>_when<Action>_then<Outcome>`, e os 70 métodos de teste foram renomeados. Só os nomes mudaram.
 
 ## Fechamento
 
@@ -148,4 +161,4 @@ Critérios: CA1, CA12.
   - Comentários e descrições que ainda falavam em "dois braços" ou "pré-carga" atualizados: `ServiceOrderConsumer`, `ServiceOrderKafkaConfig`, `ServiceOrderEvent`, `application.properties` do consumer, `settings.gradle.kts` e as descrições dos módulos `consumer` e `load-producer`.
   - Exceções registradas no CODING_STANDARDS §8, com aprovação do usuário: as interfaces `Ticker` e `EventSender` (há uma chamada por elas no `PacedPublisher`, e elas permitem testar sem broker), a chave nula em `ExperimentTopic.key()` (R2) e os nomes em português em `scripts/` (R24).
   - `gradlew.bat check` depois dessas mudanças: 71 testes, 0 falhas, 0 pulados.
-  - Fica para planejar: o teste de componente do CA8 não verifica as métricas com tag `group` dos três braços (R14), só o `/experiment/status`.
+  - O teste de componente do CA8 não verificava as métricas com tag `group` dos três braços (R14): resolvido na T11.
