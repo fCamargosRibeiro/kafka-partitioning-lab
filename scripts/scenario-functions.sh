@@ -97,3 +97,43 @@ wait_tail() {
     sleep 1
   done
 }
+
+# Modo drain: segundos de pré-carga para publicar $1 eventos a $2 por segundo. Só aceita inteiros positivos
+# que dividem exato: com resto, a pré-carga publicaria outro número de eventos
+preload_seconds() {
+  [[ $1 =~ ^[0-9]+$ && $2 =~ ^[0-9]+$ ]] || return 1
+  local events=$(( 10#$1 )) rate=$(( 10#$2 ))
+  [ "$events" -gt 0 ] && [ "$rate" -gt 0 ] && [ $(( events % rate )) -eq 0 ] || return 1
+  echo $(( events / rate ))
+}
+
+# O JSON do /experiment/status, lido na entrada, tem todos os braços da lista em DRAINED
+all_drained() {
+  local drained
+  drained=$(grep -o '"state":"DRAINED"' | grep -c .)
+  [ "$drained" -eq "$(arm_count)" ]
+}
+
+# Modo drain: espera todos os braços em DRAINED, até $3 s depois do start ($2, epoch). Com $4 (segundos), chama
+# start_second_instance uma vez quando o tempo do start passa de $4 (rebalance). Preenche LAST_STATUS.
+# Um braço sem drain no limite, ou o consumer fora do ar, deixa TIMEOUT em $1 (producer.txt); $5 é o log do consumer
+wait_drain() {
+  local producer_txt=$1 start=$2 limit=$3 delay=$4 app_log=$5 elapsed status second=""
+  while true; do
+    elapsed=$(( $(date +%s) - start ))
+    if [ -n "$delay" ] && [ -z "$second" ] && [ "$elapsed" -ge "$delay" ]; then
+      start_second_instance; second=1
+    fi
+    if status=$(consumer_status); then
+      LAST_STATUS=$status
+      printf '%s' "$status" | all_drained && return 0
+    elif ! consumer_alive; then
+      echo "o consumer parou de responder durante o drain (t+${elapsed}s); ver $app_log" | tee -a "$producer_txt"
+      echo TIMEOUT >> "$producer_txt"
+      CONSUMER_DOWN=1
+      return 0
+    fi
+    if [ "$elapsed" -ge "$limit" ]; then echo TIMEOUT >> "$producer_txt"; return 0; fi
+    sleep 1
+  done
+}

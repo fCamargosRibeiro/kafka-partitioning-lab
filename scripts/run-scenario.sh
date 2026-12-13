@@ -1,40 +1,74 @@
 #!/usr/bin/env bash
-# Roda uma rodada contínua do experimento de particionamento com os braços do ARMS (scenario-functions.sh)
-# e grava o resultado em docs/results (e os logs em docs/logs).
+# Roda uma rodada do experimento de particionamento com os braços do ARMS (scenario-functions.sh)
+# e grava o resultado em docs/results (e os logs em docs/logs). Dois modos:
 #
-# Uso:
+# Contínuo (padrão): produção a taxa fixa com o consumer já ligado; mede latência, fila e cauda.
 #   [RATE=100] [DURATION=10m] [PROCESSING_COST=500ms] [GROUP_PROTOCOL=classic|consumer] [BATTERY=nome] \
 #     scripts/run-scenario.sh <threads> <uniform|skewed>
 #
+# Drain: pré-carga com o consumer parado; o start mede quanto cada braço leva para zerar o lag.
+#   MODE=drain [EVENTS=100000] [PRELOAD_RATE=2000] [PROCESSING_COST=5ms] [GROUP_PROTOCOL=classic|consumer] [BATTERY=nome] \
+#     scripts/run-scenario.sh <threads> <uniform|skewed> [segundos_para_2a_instancia]
+#
 # RATE: eventos por segundo em cada tópico. DURATION: tempo de produção (s, m ou h, por exemplo 30s ou 10m).
-# <threads>: concorrência de cada braço; a rodada da spec usa 100 (uma thread por partição).
+# EVENTS e PRELOAD_RATE: eventos por tópico e taxa da pré-carga; EVENTS precisa ser múltiplo de PRELOAD_RATE.
+# <threads>: concorrência de cada braço. O terceiro argumento (só no drain) liga uma segunda instância na 8081
+# tantos segundos depois do start, para medir o rebalance.
+# Para medir o KIP-848 com o heartbeat padrão do Kafka, suba o broker com KIP848_HEARTBEAT_MS=5000.
 #
 # Pré-requisitos: docker compose up -d (Kafka, Prometheus, Grafana). Os jars são gerados (ou atualizados) aqui.
 set -u
 . "$(dirname "$0")/scenario-functions.sh"
-if [ $# -gt 2 ]; then
-  echo "o terceiro argumento (segunda instância e rebalance) está fora desta bateria; uso: $0 <threads> <uniform|skewed>" >&2
-  exit 1
-fi
+MODE=${MODE:-continuo}
+case "$MODE" in
+  continuo)
+    if [ $# -gt 2 ]; then
+      echo "o terceiro argumento (segunda instância e rebalance) só vale com MODE=drain; uso: $0 <threads> <uniform|skewed>" >&2
+      exit 1
+    fi ;;
+  drain)
+    if [ $# -gt 3 ] || { [ $# -eq 3 ] && ! [[ $3 =~ ^[0-9]+$ ]]; }; then
+      echo "uso: MODE=drain $0 <threads> <uniform|skewed> [segundos_para_2a_instancia]" >&2
+      exit 1
+    fi ;;
+  *)
+    echo "MODE inválido: '$MODE' (use continuo ou drain)" >&2
+    exit 1 ;;
+esac
 if [ $# -lt 2 ]; then
   echo "uso: [RATE=100] [DURATION=10m] $0 <threads> <uniform|skewed>" >&2
   exit 1
 fi
-THREADS=$1; DIST=$2
+THREADS=$1; DIST=$2; REBALANCE=${3:-}
 RATE=${RATE:-100}
 DURATION=${DURATION:-10m}
+EVENTS=${EVENTS:-100000}
+PRELOAD_RATE=${PRELOAD_RATE:-2000}
 
-DURATION_S=$(to_seconds "$DURATION") || { echo "DURATION inválida: '$DURATION' (use s, m ou h, por exemplo 30s ou 10m)" >&2; exit 1; }
-TAIL_LIMIT=$(( DURATION_S + 30 * 60 ))
+if [ "$MODE" = drain ]; then
+  PRELOAD_S=$(preload_seconds "$EVENTS" "$PRELOAD_RATE") \
+    || { echo "EVENTS ($EVENTS) precisa ser um múltiplo positivo de PRELOAD_RATE ($PRELOAD_RATE)" >&2; exit 1; }
+  DRAIN_LIMIT=$(( 30 * 60 ))
+else
+  DURATION_S=$(to_seconds "$DURATION") || { echo "DURATION inválida: '$DURATION' (use s, m ou h, por exemplo 30s ou 10m)" >&2; exit 1; }
+  TAIL_LIMIT=$(( DURATION_S + 30 * 60 ))
+fi
 
 # pwd -W (Git Bash no Windows) devolve D:/...: o java.exe não entende /d/... e o MSYS_NO_PATHCONV abaixo desliga a conversão
 winpwd() { pwd -W 2>/dev/null || pwd; }
 HERE=$(cd "$(dirname "$0")" && winpwd)
 ROOT=$(cd "$HERE/.." && winpwd)
 PROTO=${GROUP_PROTOCOL:-classic}
-# Pasta própria: as baterias antigas (classic, consumer) em docs/results não são sobrescritas
-if [ "$PROTO" = classic ]; then BATTERY=${BATTERY:-continuo-quatro-bracos}; else BATTERY=${BATTERY:-continuo-quatro-bracos-$PROTO}; fi
-SCENARIO="${THREADS}-${DIST}"
+# Pasta própria: as baterias antigas em docs/results não são sobrescritas
+if [ "$MODE" = drain ]; then
+  BATTERY=${BATTERY:-drain-quatro-bracos-$PROTO}
+  SCENARIO="${THREADS}-${DIST}${REBALANCE:+-rebalance}"
+  DEFAULT_COST=5ms
+else
+  if [ "$PROTO" = classic ]; then BATTERY=${BATTERY:-continuo-quatro-bracos}; else BATTERY=${BATTERY:-continuo-quatro-bracos-$PROTO}; fi
+  SCENARIO="${THREADS}-${DIST}"
+  DEFAULT_COST=500ms
+fi
 RESULTS="$ROOT/docs/results/$BATTERY/$SCENARIO"
 LOGS="$ROOT/docs/logs/$BATTERY/$SCENARIO"
 JAR="$ROOT/consumer/build/libs/consumer-0.0.1-SNAPSHOT.jar"
@@ -42,9 +76,8 @@ PRODUCER_JAR="$ROOT/load-producer/build/libs/load-producer-0.0.1-SNAPSHOT.jar"
 mkdir -p "$RESULTS" "$LOGS"
 rm -f "$RESULTS/lag.csv" "$RESULTS/tailSeconds.txt"
 cd "$ROOT"
-export PROCESSING_COST=${PROCESSING_COST:-500ms} CONCURRENCY=$THREADS \
+export PROCESSING_COST=${PROCESSING_COST:-$DEFAULT_COST} CONCURRENCY=$THREADS \
        GROUP_PROTOCOL=$PROTO SHUTDOWN_ENDPOINT=unrestricted MSYS_NO_PATHCONV=1
-
 # Sempre: um jar antigo ainda teria os braços de outra versão
 ./gradlew -q :consumer:bootJar :load-producer:bootJar || exit 1
 
@@ -85,14 +118,19 @@ arm_status() {
 
 # Na saída, por erro ou no fim: nada desta rodada fica rodando. Um consumer esquecido na 8080 responderia
 # ao wait_health da próxima rodada no lugar do novo, que não consegue abrir a porta
+# Encerra de forma graciosa o consumer do PID $1 na porta $2; se ele não sair em 30 s, mata o processo
+stop_app() {
+  [ -n "${1:-}" ] && kill -0 "$1" 2>/dev/null || return 0
+  curl -s -m 5 -X POST "localhost:$2/actuator/shutdown" >/dev/null 2>&1
+  for i in $(seq 1 30); do kill -0 "$1" 2>/dev/null || return 0; sleep 1; done
+  kill "$1" 2>/dev/null
+}
+
 cleanup() {
   [ -n "${SAMPLER_PID:-}" ] && kill "$SAMPLER_PID" 2>/dev/null
   [ -n "${PRODUCER_PID:-}" ] && kill "$PRODUCER_PID" 2>/dev/null
-  if [ -n "${APP_PID:-}" ] && kill -0 "$APP_PID" 2>/dev/null; then
-    curl -s -m 5 -X POST localhost:8080/actuator/shutdown >/dev/null 2>&1
-    for i in $(seq 1 30); do kill -0 "$APP_PID" 2>/dev/null || return 0; sleep 1; done
-    kill "$APP_PID" 2>/dev/null
-  fi
+  stop_app "${APP2_PID:-}" 8081
+  stop_app "${APP_PID:-}" 8080
   return 0
 }
 trap cleanup EXIT
@@ -104,6 +142,62 @@ for i in $(seq 1 60); do
   sleep 2
 done
 echo "membros nos groups antes da rodada: $MEMBERS" > "$RESULTS/producer.txt"
+
+# Segunda instância (rebalance no drain): sobe na 8081 com a mesma concorrência e liga todos os braços nela
+start_second_instance() {
+  SERVER_PORT=8081 java -jar "$JAR" > "$LOGS/app2.log" 2>&1 &
+  APP2_PID=$!
+  wait_health 8081 "$LOGS/app2.log"
+  curl -sf -m 60 -X POST "localhost:8081/experiment/start?group=all" >/dev/null \
+    || { echo "o start na segunda instância falhou"; exit 1; }
+  echo "segunda instância ligada em t+$(( $(date +%s) - DRAIN_START ))s" >> "$RESULTS/producer.txt"
+}
+
+# Mensagens processadas por thread nas instâncias de $@ (instância, thread, total)
+collect_threads() {
+  for port in "$@"; do
+    curl -sf -m 5 localhost:$port/actuator/prometheus 2>/dev/null | grep -E '^spring_kafka_listener_seconds_count\{' \
+      | sed -E 's/.*name="([^"]*)".*result="([^"]*)".* ([0-9.E]+)$/\1 \2 \3/' \
+      | awk -v p=$port '$2=="success"{printf "%s %s %d\n", p, $1, $3}'
+  done | sort -k2,2V
+}
+
+if [ "$MODE" = drain ]; then
+  # 2. Recria os tópicos e publica a pré-carga com o consumer parado
+  java -jar "$PRODUCER_JAR" --rate="$PRELOAD_RATE" --duration="${PRELOAD_S}s" --distribution="$DIST" \
+    > "$LOGS/producer.log" 2>&1 \
+    || { echo "a pré-carga falhou; fim do log:"; tail -20 "$LOGS/producer.log"; exit 1; }
+  echo "pré-carga: $EVENTS eventos por tópico a $PRELOAD_RATE/s" >> "$RESULTS/producer.txt"
+  grep -E "partições usadas" "$LOGS/producer.log" | sed -E 's/^.*(service-orders\.)/\1/' >> "$RESULTS/producer.txt"
+
+  # 3. Consumer parado e start de todos os braços: o instante zero do drain
+  java -jar "$JAR" > "$LOGS/app1.log" 2>&1 &
+  APP_PID=$!
+  wait_health 8080 "$LOGS/app1.log"
+  DRAIN_START=$(date +%s)
+  curl -sf -m 60 -X POST "localhost:8080/experiment/start?group=all" >/dev/null || { echo "o start com group=all falhou"; exit 1; }
+
+  # 4. Espera os braços drenarem, com a segunda instância no instante pedido; até 30 min
+  LAST_STATUS=""; CONSUMER_DOWN=""; APP2_PID=""
+  wait_drain "$RESULTS/producer.txt" "$DRAIN_START" "$DRAIN_LIMIT" "$REBALANCE" "$LOGS/app1.log"
+
+  # Resultado: status de cada braço e mensagens processadas por thread nas instâncias que rodaram
+  if [ -n "$CONSUMER_DOWN" ]; then
+    printf '%s' "$LAST_STATUS" > "$RESULTS/status.json"
+  else
+    curl -s -m 5 localhost:8080/experiment/status > "$RESULTS/status.json"
+  fi
+  collect_threads 8080 ${APP2_PID:+8081} > "$RESULTS/threads.txt"
+
+  # Encerramento gracioso: os consumers saem do group antes de a JVM terminar
+  stop_app "$APP2_PID" 8081; APP2_PID=""
+  stop_app "$APP_PID" 8080; APP_PID=""
+
+  echo "== $BATTERY: $SCENARIO (EVENTS=$EVENTS PRELOAD_RATE=$PRELOAD_RATE PROCESSING_COST=$PROCESSING_COST)"
+  cat "$RESULTS/producer.txt"
+  grep -oE '"group":"[^"]*"|"drainSeconds":[^,]*|"assignmentSettledSeconds":[^,]*' "$RESULTS/status.json" | sed 's/"//g' | paste -sd' '
+  exit 0
+fi
 
 # 2. Recria os tópicos, sem publicar
 java -jar "$PRODUCER_JAR" --duration=0s > "$LOGS/producer-reset.log" 2>&1 \
@@ -168,9 +262,7 @@ if [ -n "$CONSUMER_DOWN" ]; then
 else
   curl -s -m 5 localhost:8080/experiment/status > "$RESULTS/status.json"
 fi
-curl -sf -m 5 localhost:8080/actuator/prometheus 2>/dev/null | grep -E '^spring_kafka_listener_seconds_count\{' \
-  | sed -E 's/.*name="([^"]*)".*result="([^"]*)".* ([0-9.E]+)$/\1 \2 \3/' \
-  | awk '$2=="success"{printf "8080 %s %d\n", $1, $3}' | sort -k2,2V > "$RESULTS/threads.txt"
+collect_threads 8080 > "$RESULTS/threads.txt"
 
 # Encerramento gracioso: os consumers saem do group antes de a JVM terminar
 curl -s -m 5 -X POST localhost:8080/actuator/shutdown >/dev/null 2>&1

@@ -1,0 +1,6 @@
+membros nos groups antes da rodada: 0
+pré-carga: 100000 eventos por tópico a 2000/s
+service-orders.round-robin: eventos=100000, partições usadas=100/100, mín=1000, máx=1000, média=1000,0, fator máx/média=1,00, maior atraso=135 ms
+service-orders.by-type-status: eventos=100000, partições usadas=29/100, mín=0, máx=12133, média=1000,0, fator máx/média=12,13, maior atraso=135 ms
+service-orders.kafka-default: eventos=100000, partições usadas=100/100, mín=207, máx=1928, média=1000,0, fator máx/média=1,93, maior atraso=135 ms
+service-orders.kafka-default-small-batch: eventos=100000, partições usadas=100/100, mín=829, máx=1242, média=1000,0, fator máx/média=1,24, maior atraso=135 ms
