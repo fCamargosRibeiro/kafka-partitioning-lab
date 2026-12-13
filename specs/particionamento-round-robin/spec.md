@@ -92,7 +92,7 @@ Registradas aqui para não depender da conversa:
   3. sobe o consumer e faz o start com `group=all`;
   4. espera a atribuição estabilizar: os três braços com as 100 partições atribuídas e sem mudança por 10 s;
   5. roda o producer com `--reset-topics=false --rate=$RATE --duration=$DURATION`;
-  6. quando o producer termina, espera o `totalLag` dos três braços chegar a zero, com todos os eventos processados (`processed >= totalEvents`, porque o contador inclui reentregas), até o limite de `DURATION` + 30 min. Se o limite estourar, grava `TIMEOUT` no `producer.txt` e segue para a coleta;
+  6. quando o producer termina, espera o `totalLag` dos três braços chegar a zero, com todos os eventos processados (`processed >= totalEvents`, porque o contador inclui reentregas), até o limite de `DURATION` + 30 min, contados do fim da produção. Se o limite estourar, grava `TIMEOUT` no `producer.txt` e segue para a coleta;
   7. grava em `tailSeconds.txt`, por braço, o tempo entre o fim do producer e o lag zerar.
 - R22. Durante as etapas 5 e 6, o script grava a cada 5 s, em `lag.csv`, uma linha por braço com: segundos desde o início da produção, braço, `totalLag` e `maxPartitionLag`.
 - R23. O dashboard do Grafana mostra os três braços em todos os painéis por braço e ganha um painel de P50/P95/P99 de latência por braço.
