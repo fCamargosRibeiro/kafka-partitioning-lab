@@ -1,6 +1,7 @@
 package com.partitioninglab.consumer.experiment;
 
 import com.partitioninglab.consumer.experiment.api.ArmStatusResponse;
+import com.partitioninglab.consumer.serviceorder.api.LatencySnapshot;
 import com.partitioninglab.consumer.serviceorder.api.ServiceOrderComponent;
 import com.partitioninglab.serviceorder.api.ExperimentTopic;
 import com.partitioninglab.serviceorder.api.Topics;
@@ -47,8 +48,8 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class DrainMonitorTest {
 
-    private static final String BALANCED_TOPIC = ExperimentTopic.BALANCED.topicName();
-    private static final String BALANCED_GROUP = "group-balanced";
+    private static final String ROUND_ROBIN_TOPIC = ExperimentTopic.ROUND_ROBIN.topicName();
+    private static final String ROUND_ROBIN_GROUP = "group-round-robin";
     private static final String BY_TYPE_STATUS_TOPIC = ExperimentTopic.BY_TYPE_STATUS.topicName();
 
     @Mock
@@ -62,6 +63,7 @@ class DrainMonitorTest {
     private final Map<String, Map<TopicPartition, OffsetAndMetadata>> committedOffsets = new HashMap<>();
     private String interruptedTopic;
     private String failingTopic;
+    private Runnable whileReadingCommits = () -> { };
 
     private DrainMonitor drainMonitor;
 
@@ -78,7 +80,7 @@ class DrainMonitorTest {
     }
 
     @Test
-    void dadoMensagensComCommitParcial_quandoMonitorar_deveCalcularLagEventosEParticoesVazias() {
+    void givenPartiallyCommittedMessages_whenMonitoring_thenComputesLagEventsAndEmptyPartitions() {
         // Given
         partition(0, 0, 10);
         partition(1, 5, 8);
@@ -88,11 +90,11 @@ class DrainMonitorTest {
         drainMonitor.monitor();
 
         // Then
-        ArmStatusResponse balanced = balancedStatus();
-        assertThat(balanced.totalLag()).isEqualTo(9);
-        assertThat(balanced.totalEvents()).isEqualTo(13);
-        assertThat(balanced.emptyPartitions()).isEqualTo(Topics.PARTITIONS - 2);
-        assertThat(balanced.maxPartitionLag()).isEqualTo(6);
+        ArmStatusResponse roundRobin = roundRobinStatus();
+        assertThat(roundRobin.totalLag()).isEqualTo(9);
+        assertThat(roundRobin.totalEvents()).isEqualTo(13);
+        assertThat(roundRobin.emptyPartitions()).isEqualTo(Topics.PARTITIONS - 2);
+        assertThat(roundRobin.maxPartitionLag()).isEqualTo(6);
         assertThat(gauge("experiment.lag.total")).isEqualTo(9);
         assertThat(gauge("experiment.partitions.empty")).isEqualTo(Topics.PARTITIONS - 2);
         assertThat(partitionLagGauge(0)).isEqualTo(6);
@@ -100,7 +102,7 @@ class DrainMonitorTest {
     }
 
     @Test
-    void dadoCommitAnteriorAoInicioDoLog_quandoMonitorar_deveContarOLagAPartirDoInicio() {
+    void givenCommitBeforeLogStart_whenMonitoring_thenCountsLagFromLogStart() {
         // Given
         partition(0, 5, 10);
         commit(0, 2);
@@ -109,11 +111,11 @@ class DrainMonitorTest {
         drainMonitor.monitor();
 
         // Then
-        assertThat(balancedStatus().totalLag()).isEqualTo(5);
+        assertThat(roundRobinStatus().totalLag()).isEqualTo(5);
     }
 
     @Test
-    void dadoLagZeradoAntesDoStart_quandoMonitorar_deveFicarIdleSemDrain() {
+    void givenZeroLagBeforeStart_whenMonitoring_thenStaysIdleWithoutDrain() {
         // Given
         partition(0, 0, 10);
         commit(0, 10);
@@ -122,7 +124,7 @@ class DrainMonitorTest {
         drainMonitor.monitor();
 
         // Then
-        ArmStatusResponse status = balancedStatus();
+        ArmStatusResponse status = roundRobinStatus();
         assertThat(status.state()).isEqualTo("IDLE");
         assertThat(status.groupProtocol()).isEqualTo("classic");
         assertThat(status.startedAt()).isNull();
@@ -131,40 +133,40 @@ class DrainMonitorTest {
     }
 
     @Test
-    void dadoBracoIniciadoComLag_quandoMonitorar_deveFicarRunningSemDrain() {
+    void givenStartedArmWithLag_whenMonitoring_thenStaysRunningWithoutDrain() {
         // Given
         partition(0, 0, 10);
-        drainMonitor.markStarted(ExperimentTopic.BALANCED, Instant.now());
+        drainMonitor.markStarted(ExperimentTopic.ROUND_ROBIN, Instant.now());
 
         // When
         drainMonitor.monitor();
 
         // Then
-        ArmStatusResponse status = balancedStatus();
+        ArmStatusResponse status = roundRobinStatus();
         assertThat(status.state()).isEqualTo("RUNNING");
         assertThat(status.drainSeconds()).isNull();
     }
 
     @Test
-    void dadoBracoIniciadoETopicoVazio_quandoMonitorar_deveFicarRunningSemDrain() {
+    void givenStartedArmAndEmptyTopic_whenMonitoring_thenStaysRunningWithoutDrain() {
         // Given
-        drainMonitor.markStarted(ExperimentTopic.BALANCED, Instant.now());
+        drainMonitor.markStarted(ExperimentTopic.ROUND_ROBIN, Instant.now());
 
         // When
         drainMonitor.monitor();
 
         // Then
-        ArmStatusResponse status = balancedStatus();
+        ArmStatusResponse status = roundRobinStatus();
         assertThat(status.state()).isEqualTo("RUNNING");
         assertThat(status.totalEvents()).isZero();
         assertThat(status.drainSeconds()).isNull();
     }
 
     @Test
-    void dadoBracoIniciadoELagZerado_quandoMonitorar_deveMarcarDrainedComTempoDeDrain() {
+    void givenStartedArmAndZeroLag_whenMonitoring_thenMarksDrainedWithDrainTime() {
         // Given
         partition(0, 0, 10);
-        drainMonitor.markStarted(ExperimentTopic.BALANCED, Instant.now());
+        drainMonitor.markStarted(ExperimentTopic.ROUND_ROBIN, Instant.now());
         drainMonitor.monitor();
         commit(0, 10);
 
@@ -172,44 +174,44 @@ class DrainMonitorTest {
         drainMonitor.monitor();
 
         // Then
-        ArmStatusResponse status = balancedStatus();
+        ArmStatusResponse status = roundRobinStatus();
         assertThat(status.state()).isEqualTo("DRAINED");
         assertThat(status.drainSeconds()).isNotNull().isGreaterThanOrEqualTo(0.0);
         assertThat(gauge("experiment.drain.seconds")).isEqualTo(status.drainSeconds());
     }
 
     @Test
-    void dadoMudancaDeAtribuicaoAntesDoStart_quandoDrenar_deveIgnorarAEstabilizacao() {
+    void givenAssignmentChangeBeforeStart_whenDraining_thenIgnoresSettlement() {
         // Given
         partition(0, 0, 10);
-        assignmentTracker.onPartitionsAssigned(List.of(new TopicPartition(BALANCED_TOPIC, 0)));
-        waitUntilClockPasses(assignmentTracker.lastChange(BALANCED_TOPIC).orElseThrow());
-        drainMonitor.markStarted(ExperimentTopic.BALANCED, Instant.now());
+        assignmentTracker.onPartitionsAssigned(List.of(new TopicPartition(ROUND_ROBIN_TOPIC, 0)));
+        waitUntilClockPasses(assignmentTracker.lastChange(ROUND_ROBIN_TOPIC).orElseThrow());
+        drainMonitor.markStarted(ExperimentTopic.ROUND_ROBIN, Instant.now());
         commit(0, 10);
 
         // When
         drainMonitor.monitor();
 
         // Then
-        ArmStatusResponse status = balancedStatus();
+        ArmStatusResponse status = roundRobinStatus();
         assertThat(status.state()).isEqualTo("DRAINED");
         assertThat(status.assignmentSettledSeconds()).isNull();
         assertThat(status.stableDrainSeconds()).isNull();
     }
 
     @Test
-    void dadoMudancaDeAtribuicaoDepoisDoStart_quandoDrenar_deveCalcularDrainEstavelArredondado() {
+    void givenAssignmentChangeAfterStart_whenDraining_thenComputesRoundedStableDrain() {
         // Given
         partition(0, 0, 10);
-        drainMonitor.markStarted(ExperimentTopic.BALANCED, Instant.now());
-        assignmentTracker.onPartitionsAssigned(List.of(new TopicPartition(BALANCED_TOPIC, 0)));
+        drainMonitor.markStarted(ExperimentTopic.ROUND_ROBIN, Instant.now());
+        assignmentTracker.onPartitionsAssigned(List.of(new TopicPartition(ROUND_ROBIN_TOPIC, 0)));
         commit(0, 10);
 
         // When
         drainMonitor.monitor();
 
         // Then
-        ArmStatusResponse status = balancedStatus();
+        ArmStatusResponse status = roundRobinStatus();
         assertThat(status.assignmentSettledSeconds()).isNotNull().isGreaterThanOrEqualTo(0.0);
         assertThat(status.stableDrainSeconds()).isNotNull()
                 .isGreaterThanOrEqualTo(0.0)
@@ -219,9 +221,128 @@ class DrainMonitorTest {
     }
 
     @Test
-    void dadoLeituraInterrompidaNoPrimeiroBraco_quandoMonitorar_deveRestaurarAInterrupcaoSemLerOSegundoBraco() {
+    void givenLagThatRisesThenDropsToZero_whenMonitoring_thenKeepsLargestPartitionLagAsPeak() {
         // Given
-        interruptedTopic = BALANCED_TOPIC;
+        partition(0, 0, 10);
+        partition(1, 0, 4);
+        drainMonitor.markStarted(ExperimentTopic.ROUND_ROBIN, Instant.now());
+        drainMonitor.monitor();
+        commit(0, 10);
+        commit(1, 4);
+
+        // When
+        drainMonitor.monitor();
+
+        // Then
+        ArmStatusResponse status = roundRobinStatus();
+        assertThat(status.maxPartitionLag()).isZero();
+        assertThat(status.maxPartitionLagPeak()).isEqualTo(10);
+    }
+
+    @Test
+    void givenPeakFromPreviousRun_whenStartingAgain_thenResetsPeak() {
+        // Given
+        partition(0, 0, 10);
+        drainMonitor.markStarted(ExperimentTopic.ROUND_ROBIN, Instant.now());
+        drainMonitor.monitor();
+        commit(0, 7);
+
+        // When
+        drainMonitor.markStarted(ExperimentTopic.ROUND_ROBIN, Instant.now());
+        drainMonitor.monitor();
+
+        // Then
+        assertThat(roundRobinStatus().maxPartitionLagPeak()).isEqualTo(3);
+    }
+
+    @Test
+    void givenLagBeforeStart_whenMonitoring_thenLeavesItOutOfPeak() {
+        // Given
+        partition(0, 0, 10);
+
+        // When
+        drainMonitor.monitor();
+
+        // Then
+        assertThat(roundRobinStatus().maxPartitionLagPeak()).isZero();
+    }
+
+    @Test
+    void givenStartDuringOffsetRead_whenReadFinishes_thenLeavesEarlierLagOutOfPeak() {
+        // Given: a leitura começa antes do start (thread do agendador) e termina depois dele (thread HTTP)
+        partition(0, 0, 5_000);
+        whileReadingCommits = () -> drainMonitor.markStarted(ExperimentTopic.ROUND_ROBIN, Instant.now());
+
+        // When
+        drainMonitor.monitor();
+
+        // Then
+        ArmStatusResponse status = roundRobinStatus();
+        assertThat(status.state()).isEqualTo("RUNNING");
+        assertThat(status.maxPartitionLagPeak()).isZero();
+    }
+
+    @Test
+    void givenStartDuringReadWithZeroLag_whenReadFinishes_thenKeepsNewRunRunning() {
+        // Given: os commits já estão no fim (consumer reiniciado sem recriar o tópico) e o start chega no meio da leitura
+        partition(0, 0, 10);
+        commit(0, 10);
+        whileReadingCommits = () -> drainMonitor.markStarted(ExperimentTopic.ROUND_ROBIN, Instant.now());
+
+        // When
+        drainMonitor.monitor();
+
+        // Then
+        ArmStatusResponse status = roundRobinStatus();
+        assertThat(status.state()).isEqualTo("RUNNING");
+        assertThat(status.drainSeconds()).isNull();
+    }
+
+    @Test
+    void givenStartedArm_whenMarkingStart_thenResetsArmLatency() {
+        // Given / When
+        drainMonitor.markStarted(ExperimentTopic.ROUND_ROBIN, Instant.now());
+
+        // Then
+        verify(serviceOrder).resetLatency(ExperimentTopic.ROUND_ROBIN);
+        verify(serviceOrder, never()).resetLatency(ExperimentTopic.KAFKA_DEFAULT);
+    }
+
+    @Test
+    void givenLatenciesInComponent_whenQueryingStatus_thenReturnsArmPercentilesAndMax() {
+        // Given
+        when(serviceOrder.latency(ExperimentTopic.ROUND_ROBIN))
+                .thenReturn(Optional.of(new LatencySnapshot(120.0, 950.0, 1_480.0, 2_003.0)));
+
+        // When
+        ArmStatusResponse status = roundRobinStatus();
+
+        // Then
+        assertThat(status.latencyP50Ms()).isEqualTo(120.0);
+        assertThat(status.latencyP95Ms()).isEqualTo(950.0);
+        assertThat(status.latencyP99Ms()).isEqualTo(1_480.0);
+        assertThat(status.latencyMaxMs()).isEqualTo(2_003.0);
+    }
+
+    @Test
+    void givenArmWithoutProcessedEvents_whenQueryingStatus_thenReturnsNullLatencies() {
+        // Given
+        when(serviceOrder.latency(ExperimentTopic.ROUND_ROBIN)).thenReturn(Optional.empty());
+
+        // When
+        ArmStatusResponse status = roundRobinStatus();
+
+        // Then
+        assertThat(status.latencyP50Ms()).isNull();
+        assertThat(status.latencyP95Ms()).isNull();
+        assertThat(status.latencyP99Ms()).isNull();
+        assertThat(status.latencyMaxMs()).isNull();
+    }
+
+    @Test
+    void givenInterruptedReadOnFirstArm_whenMonitoring_thenRestoresInterruptWithoutReadingSecondArm() {
+        // Given
+        interruptedTopic = ROUND_ROBIN_TOPIC;
 
         // When
         drainMonitor.monitor();
@@ -233,9 +354,9 @@ class DrainMonitorTest {
     }
 
     @Test
-    void dadoErroDeLeituraNoPrimeiroBraco_quandoMonitorar_deveLerOSegundoBracoMesmoAssim() {
+    void givenReadErrorOnFirstArm_whenMonitoring_thenStillReadsSecondArm() {
         // Given
-        failingTopic = BALANCED_TOPIC;
+        failingTopic = ROUND_ROBIN_TOPIC;
 
         // When
         drainMonitor.monitor();
@@ -253,13 +374,13 @@ class DrainMonitorTest {
     }
 
     private void partition(int partition, long start, long end) {
-        startOffsets.get(BALANCED_TOPIC)[partition] = start;
-        endOffsets.get(BALANCED_TOPIC)[partition] = end;
+        startOffsets.get(ROUND_ROBIN_TOPIC)[partition] = start;
+        endOffsets.get(ROUND_ROBIN_TOPIC)[partition] = end;
     }
 
     private void commit(int partition, long offset) {
-        committedOffsets.computeIfAbsent(BALANCED_GROUP, group -> new HashMap<>())
-                .put(new TopicPartition(BALANCED_TOPIC, partition), new OffsetAndMetadata(offset));
+        committedOffsets.computeIfAbsent(ROUND_ROBIN_GROUP, group -> new HashMap<>())
+                .put(new TopicPartition(ROUND_ROBIN_TOPIC, partition), new OffsetAndMetadata(offset));
     }
 
     // Fake em vez de stubs: cada caso consulta só os métodos de que precisa, sem stub sem uso
@@ -308,26 +429,29 @@ class DrainMonitorTest {
 
     // O construtor de ListConsumerGroupOffsetsResult não é público: o mock responde os commits do group e o padrão no resto
     private ListConsumerGroupOffsetsResult committed(String groupId) {
+        Runnable hook = whileReadingCommits;
+        whileReadingCommits = () -> { }; // só na primeira leitura: os outros braços não podem refazer o start
+        hook.run();
         Map<TopicPartition, OffsetAndMetadata> offsets = committedOffsets.getOrDefault(groupId, Map.of());
         return mock(ListConsumerGroupOffsetsResult.class, invocation -> invocation.getMethod().getName().equals("partitionsToOffsetAndMetadata")
                 ? KafkaFuture.completedFuture(offsets)
                 : RETURNS_DEFAULTS.answer(invocation));
     }
 
-    private ArmStatusResponse balancedStatus() {
+    private ArmStatusResponse roundRobinStatus() {
         return drainMonitor.status().stream()
-                .filter(arm -> arm.group().equals("balanced"))
+                .filter(arm -> arm.group().equals("round-robin"))
                 .findFirst()
                 .orElseThrow();
     }
 
     private double gauge(String name) {
-        return registry.get(name).tag("group", "balanced").gauge().value();
+        return registry.get(name).tag("group", "round-robin").gauge().value();
     }
 
     private double partitionLagGauge(int partition) {
         return registry.get("experiment.partition.lag")
-                .tag("group", "balanced").tag("partition", String.valueOf(partition))
+                .tag("group", "round-robin").tag("partition", String.valueOf(partition))
                 .gauge().value();
     }
 }

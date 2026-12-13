@@ -34,7 +34,7 @@ class ExperimentControllerTest {
     }
 
     @Test
-    void dadoGroupDesconhecido_quandoIniciar_deveResponder400ComProblemDetailSemIniciarNada() throws Exception {
+    void givenUnknownGroup_whenStarting_thenResponds400WithProblemDetailAndStartsNothing() throws Exception {
         // When / Then
         mockMvc.perform(post("/experiment/start").param("group", "balance"))
                 .andExpect(status().isBadRequest())
@@ -42,16 +42,17 @@ class ExperimentControllerTest {
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.detail", allOf(
                         containsString("balance"),
-                        containsString("balanced"),
+                        containsString("round-robin"),
                         containsString("by-type-status"),
-                        containsString("both"))));
+                        containsString("kafka-default"),
+                        containsString("all"))));
         verify(service, never()).start(any());
     }
 
     @Test
-    void dadoGroupBoth_quandoIniciar_deveIniciarOsDoisBracos() throws Exception {
+    void givenGroupAll_whenStarting_thenStartsAllThreeArms() throws Exception {
         // When
-        mockMvc.perform(post("/experiment/start").param("group", "both"))
+        mockMvc.perform(post("/experiment/start").param("group", "all"))
                 .andExpect(status().isOk());
 
         // Then
@@ -59,7 +60,7 @@ class ExperimentControllerTest {
     }
 
     @Test
-    void dadoGroupOmitido_quandoIniciar_deveIniciarOsDoisBracos() throws Exception {
+    void givenOmittedGroup_whenStarting_thenStartsAllThreeArms() throws Exception {
         // When
         mockMvc.perform(post("/experiment/start"))
                 .andExpect(status().isOk());
@@ -69,7 +70,7 @@ class ExperimentControllerTest {
     }
 
     @Test
-    void dadoGroupDeUmBraco_quandoIniciar_deveIniciarSoEsseBraco() throws Exception {
+    void givenSingleArmGroup_whenStarting_thenStartsOnlyThatArm() throws Exception {
         // When
         mockMvc.perform(post("/experiment/start").param("group", "by-type-status"))
                 .andExpect(status().isOk());

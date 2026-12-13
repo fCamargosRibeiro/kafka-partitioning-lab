@@ -35,7 +35,7 @@ class ServiceOrderService {
                 .filter(processor -> processor.supports(event.statusType()))
                 .findFirst()
                 .ifPresent(processor -> processor.handle(event));
-        metrics.recordProcessed(topic, record.partition(), event);
+        metrics.recordProcessed(topic, record.partition(), record.timestamp());
     }
 
     private void simulateWork() {

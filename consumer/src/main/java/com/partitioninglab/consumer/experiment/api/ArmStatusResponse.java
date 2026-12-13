@@ -14,6 +14,12 @@ import java.time.Instant;
  * @param totalEvents              mensagens no tópico (soma dos offsets de fim)
  * @param emptyPartitions          partições que não receberam nenhuma mensagem
  * @param maxPartitionLag          maior lag entre as partições, na última leitura
+ * @param latencyP50Ms             P50 da latência (timestamp do Kafka até o fim do processamento) desde o start;
+ *                                 nulo antes do primeiro evento processado, como os outros percentis e o máximo
+ * @param latencyP95Ms             P95 da latência desde o start, com erro relativo de até 1%
+ * @param latencyP99Ms             P99 da latência desde o start, com erro relativo de até 1%
+ * @param latencyMaxMs             maior latência desde o start, exata
+ * @param maxPartitionLagPeak      maior {@code maxPartitionLag} visto desde o start: a maior fila de uma partição
  */
 public record ArmStatusResponse(String group,
                                 String topic,
@@ -27,5 +33,10 @@ public record ArmStatusResponse(String group,
                                 long totalEvents,
                                 int emptyPartitions,
                                 long maxPartitionLag,
-                                long processed) {
+                                long processed,
+                                Double latencyP50Ms,
+                                Double latencyP95Ms,
+                                Double latencyP99Ms,
+                                Double latencyMaxMs,
+                                long maxPartitionLagPeak) {
 }

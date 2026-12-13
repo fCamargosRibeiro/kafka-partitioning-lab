@@ -23,17 +23,17 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 class ExperimentController {
 
-    private static final String BOTH = "both";
+    private static final String ALL = "all";
 
     private final ExperimentService service;
 
     /**
-     * Liga os listeners e marca o início do drain. group: balanced, by-type-status ou both.
+     * Liga os listeners e marca o início do drain. group: round-robin, by-type-status, kafka-default ou all.
      * Com outro valor, responde 400 com ProblemDetail e não liga nada.
      */
     @PostMapping("/start")
-    public ResponseEntity<?> start(@RequestParam(defaultValue = BOTH) String group) {
-        Optional<List<ExperimentTopic>> topics = BOTH.equals(group)
+    public ResponseEntity<?> start(@RequestParam(defaultValue = ALL) String group) {
+        Optional<List<ExperimentTopic>> topics = ALL.equals(group)
                 ? Optional.of(List.of(ExperimentTopic.values()))
                 : ExperimentTopic.findByArm(group).map(List::of);
         if (topics.isEmpty()) {
@@ -49,7 +49,7 @@ class ExperimentController {
     }
 
     private static ProblemDetail unknownGroup(String group) {
-        String accepted = Stream.concat(Arrays.stream(ExperimentTopic.values()).map(ExperimentTopic::arm), Stream.of(BOTH))
+        String accepted = Stream.concat(Arrays.stream(ExperimentTopic.values()).map(ExperimentTopic::arm), Stream.of(ALL))
                 .collect(Collectors.joining(", "));
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
                 "group desconhecido: " + group + ". Valores aceitos: " + accepted);

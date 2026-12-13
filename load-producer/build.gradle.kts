@@ -4,7 +4,7 @@ plugins {
     id("io.spring.dependency-management")
 }
 
-description = "Gerador de carga didático: publica os mesmos eventos nos dois tópicos do experimento"
+description = "Gerador de carga didático: publica os mesmos eventos nos três tópicos do experimento, por taxa e duração"
 
 dependencies {
     implementation(project(":event-contract"))
@@ -16,4 +16,8 @@ dependencies {
     testImplementation(testFixtures(project(":event-contract")))
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+
+    // Integração: ciclo de vida dos beans num contexto Spring mínimo, sem broker
+    testIntegrationImplementation("org.springframework.boot:spring-boot-starter-test")
+    testIntegrationRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }

@@ -29,29 +29,29 @@ class ExperimentServiceTest {
     private DrainMonitor drainMonitor;
 
     @Test
-    void dadoListenerParado_quandoIniciar_deveLigarOListenerEMarcarOInicioDoDrain() {
+    void givenStoppedListener_whenStarting_thenStartsListenerAndMarksDrainStart() {
         // Given
-        when(listenerRegistry.getListenerContainer("balanced")).thenReturn(container);
+        when(listenerRegistry.getListenerContainer("round-robin")).thenReturn(container);
         when(container.isRunning()).thenReturn(false);
         ExperimentService service = new ExperimentService(listenerRegistry, drainMonitor);
 
         // When
-        service.start(List.of(ExperimentTopic.BALANCED));
+        service.start(List.of(ExperimentTopic.ROUND_ROBIN));
 
         // Then
-        verify(drainMonitor).markStarted(eq(ExperimentTopic.BALANCED), any());
+        verify(drainMonitor).markStarted(eq(ExperimentTopic.ROUND_ROBIN), any());
         verify(container).start();
     }
 
     @Test
-    void dadoListenerJaRodando_quandoIniciar_deveNaoReiniciarNemMarcarStart() {
+    void givenListenerAlreadyRunning_whenStarting_thenNeitherRestartsNorMarksStart() {
         // Given
-        when(listenerRegistry.getListenerContainer("balanced")).thenReturn(container);
+        when(listenerRegistry.getListenerContainer("round-robin")).thenReturn(container);
         when(container.isRunning()).thenReturn(true);
         ExperimentService service = new ExperimentService(listenerRegistry, drainMonitor);
 
         // When
-        service.start(List.of(ExperimentTopic.BALANCED));
+        service.start(List.of(ExperimentTopic.ROUND_ROBIN));
 
         // Then
         verify(container, never()).start();

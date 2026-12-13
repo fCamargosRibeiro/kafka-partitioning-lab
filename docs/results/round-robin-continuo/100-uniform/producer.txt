@@ -1,0 +1,6 @@
+membros nos groups antes da rodada: 0
+atribuição estável em 13s
+fim da produção em 600s
+service-orders.round-robin: eventos=60000, partições usadas=100/100, mín=600, máx=600, média=600,0, fator máx/média=1,00, maior atraso=169 ms
+service-orders.by-type-status: eventos=60000, partições usadas=29/100, mín=0, máx=4073, média=600,0, fator máx/média=6,79, maior atraso=169 ms
+service-orders.kafka-default: eventos=60000, partições usadas=100/100, mín=148, máx=1198, média=600,0, fator máx/média=2,00, maior atraso=169 ms

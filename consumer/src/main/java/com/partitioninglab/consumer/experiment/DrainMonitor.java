@@ -1,6 +1,7 @@
 package com.partitioninglab.consumer.experiment;
 
 import com.partitioninglab.consumer.experiment.api.ArmStatusResponse;
+import com.partitioninglab.consumer.serviceorder.api.LatencySnapshot;
 import com.partitioninglab.consumer.serviceorder.api.ServiceOrderComponent;
 import com.partitioninglab.serviceorder.api.ExperimentTopic;
 import com.partitioninglab.serviceorder.api.Topics;
@@ -68,6 +69,7 @@ class DrainMonitor {
 
     void markStarted(ExperimentTopic topic, Instant now) {
         arms.get(topic).markStarted(now);
+        serviceOrder.resetLatency(topic);
     }
 
     List<ArmStatusResponse> status() {
@@ -103,6 +105,7 @@ class DrainMonitor {
         private volatile int emptyPartitions;
         private volatile Instant startedAt;
         private volatile Double drainSeconds;
+        private volatile long maxPartitionLagPeak;
 
         Arm(ExperimentTopic topic, MeterRegistry registry) {
             this.topic = topic;
@@ -124,12 +127,16 @@ class DrainMonitor {
                     .tag("group", topic.arm()).strongReference(true).register(registry);
         }
 
-        void markStarted(Instant now) {
+        // Sincronizado com a atualização do pico e do drain: uma leitura em andamento não grava o lag de antes do start
+        synchronized void markStarted(Instant now) {
             startedAt = now;
             drainSeconds = null;
+            maxPartitionLagPeak = 0;
         }
 
         void refresh() throws Exception {
+            // Capturado antes de ler os offsets: se o start mudar durante a leitura, ela é anterior a ele
+            Instant started = startedAt;
             Map<TopicPartition, ListOffsetsResultInfo> ends =
                     adminClient.listOffsets(latest).all().get(ADMIN_TIMEOUT_SECONDS, TimeUnit.SECONDS);
             Map<TopicPartition, ListOffsetsResultInfo> starts =
@@ -138,6 +145,7 @@ class DrainMonitor {
                     .partitionsToOffsetAndMetadata().get(ADMIN_TIMEOUT_SECONDS, TimeUnit.SECONDS);
 
             long lagSum = 0;
+            long maxLag = 0;
             long eventSum = 0;
             int empty = 0;
             for (Map.Entry<TopicPartition, ListOffsetsResultInfo> entry : ends.entrySet()) {
@@ -150,6 +158,7 @@ class DrainMonitor {
 
                 partitionLag.set(tp.partition(), lag);
                 lagSum += lag;
+                maxLag = Math.max(maxLag, lag);
                 eventSum += end - start;
                 if (end == start) {
                     empty++;
@@ -158,9 +167,18 @@ class DrainMonitor {
             totalLag = lagSum;
             totalEvents = eventSum;
             emptyPartitions = empty;
+            // Pico e drain só valem se a leitura inteira for do start atual
+            updateRun(started, maxLag, lagSum, eventSum);
+        }
 
-            if (startedAt != null && drainSeconds == null && eventSum > 0 && lagSum == 0) {
-                drainSeconds = Duration.between(startedAt, Instant.now()).toMillis() / 1000.0;
+        private synchronized void updateRun(Instant started, long maxLag, long lagSum, long eventSum) {
+            if (started == null || !started.equals(startedAt)) {
+                return;
+            }
+            // A maior fila que uma partição chegou a ter na rodada; o maxPartitionLag é só a última leitura
+            maxPartitionLagPeak = Math.max(maxPartitionLagPeak, maxLag);
+            if (drainSeconds == null && eventSum > 0 && lagSum == 0) {
+                drainSeconds = Duration.between(started, Instant.now()).toMillis() / 1000.0;
                 log.info("Braço {} drenou {} eventos em {} s", topic.arm(), eventSum, drainSeconds);
             }
         }
@@ -185,8 +203,14 @@ class DrainMonitor {
             // Os campos nulos fazem parte do contrato JSON da resposta
             Double settled = settledSeconds().orElse(null);
             Double stable = drainSeconds == null || settled == null ? null : Math.max(0, Math.round((drainSeconds - settled) * 1000) / 1000.0);
+            Optional<LatencySnapshot> latency = serviceOrder.latency(topic);
             return new ArmStatusResponse(topic.arm(), topic.topicName(), groupProtocol, state, startedAt, drainSeconds, settled, stable,
-                    totalLag, totalEvents, emptyPartitions, maxLag, serviceOrder.processedCount(topic));
+                    totalLag, totalEvents, emptyPartitions, maxLag, serviceOrder.processedCount(topic),
+                    latency.map(LatencySnapshot::p50Ms).orElse(null),
+                    latency.map(LatencySnapshot::p95Ms).orElse(null),
+                    latency.map(LatencySnapshot::p99Ms).orElse(null),
+                    latency.map(LatencySnapshot::maxMs).orElse(null),
+                    maxPartitionLagPeak);
         }
     }
 }

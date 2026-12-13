@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Testes das funções do run-scenario.sh. Uso: scripts/scenario-functions-test.sh (sai com 1 se algum falhar)
+set -u
+. "$(dirname "$0")/scenario-functions.sh"
+
+FAILURES=0
+check() {
+  local name=$1 expected=$2 actual=$3
+  if [ "$expected" = "$actual" ]; then echo "ok   $name"; else echo "FALHA $name: esperado '$expected', obtido '$actual'"; FAILURES=$((FAILURES + 1)); fi
+}
+# Roda num subshell: um erro aritmético do bash não derruba o teste
+seconds_of() { ( to_seconds "$1" ) 2>/dev/null && return 0; echo "recusada"; }
+
+check "30s vira 30"             "30"       "$(seconds_of 30s)"
+check "10m vira 600"            "600"      "$(seconds_of 10m)"
+check "1h vira 3600"            "3600"     "$(seconds_of 1h)"
+check "08m vira 480 (base 10)"  "480"      "$(seconds_of 08m)"
+check "1m30s é recusada"        "recusada" "$(seconds_of 1m30s)"
+check "500ms é recusada"        "recusada" "$(seconds_of 500ms)"
+check "m sem número é recusada" "recusada" "$(seconds_of m)"
+check "30 sem unidade é recusada" "recusada" "$(seconds_of 30)"
+check "vazia é recusada"        "recusada" "$(seconds_of '')"
+
+finished() { arm_finished "$@" && echo sim || echo não; }
+check "lag 0 e tudo processado termina"        "sim" "$(finished 0 1000 1000)"
+check "lag 0 com reentrega (processed > events) termina" "sim" "$(finished 0 1000 1003)"
+check "lag 0 com processamento faltando não termina"     "não" "$(finished 0 1000 999)"
+check "lag acima de 0 não termina"             "não" "$(finished 5 1000 1000)"
+
+STATUS='[{"group":"round-robin","state":"RUNNING","totalLag":3,"totalEvents":10,"maxPartitionLag":1,"processed":7}]'
+check "status válido vira uma linha por braço" "round-robin 3 10 1 7" "$(printf '%s' "$STATUS" | parse_arm_status)"
+check "resposta fora do formato não vira linha" "" "$(printf '%s' '{"group":"x","erro":"oops"}' | parse_arm_status)"
+
+# count_members: lê a saída do kafka-consumer-groups --describe --members e só conta se o broker respondeu
+members_of() { printf '%s\n' "$2" | count_members "$1" || echo "erro"; }
+HEADER="GROUP                        CONSUMER-ID   HOST   CLIENT-ID   #PARTITIONS"
+check "dois membros são contados" "2" "$(members_of partitioning-lab.round-robin "$HEADER
+partitioning-lab.round-robin c1 /1.2.3.4 c1 50
+partitioning-lab.round-robin c2 /1.2.3.4 c2 50")"
+check "group sem membros conta 0" "0" "$(members_of partitioning-lab.round-robin "
+Consumer group 'partitioning-lab.round-robin' has no active members.
+
+$HEADER")"
+check "group inexistente conta 0" "0" \
+  "$(members_of partitioning-lab.x "Error: Executing consumer group command failed due to org.apache.kafka.common.errors.GroupIdNotFoundException: Group partitioning-lab.x not found.")"
+check "broker inacessível é erro, e não 0 membros" "erro" \
+  "$(members_of partitioning-lab.x "[2026-12-13 15:25:10,420] WARN [AdminClient clientId=adminclient-1] Connection to node -1 (localhost/127.0.0.1:9999) could not be established.")"
+check "saída vazia (docker fora do ar) é erro" "erro" "$(members_of partitioning-lab.x "")"
+
+WORK=$(mktemp -d)
+
+# lag_sampler e stop_sampler: depois de parar o amostrador, uma amostra em andamento não chega ao arquivo
+arm_status() { sleep 1; echo "round-robin 3 10 1 7"; }
+lag_sampler "$WORK/lag.csv" "$(date +%s)" 5 &
+SAMPLER_PID=$!
+sleep 0.3
+stop_sampler
+sleep 1.5
+check "amostra em andamento não entra no lag.csv depois do stop" "0" "$(cat "$WORK/lag.csv" 2>/dev/null | grep -c .)"
+check "stop_sampler esquece o PID" "" "${SAMPLER_PID:-}"
+
+# wait_tail: espera cada braço terminar, e grava TIMEOUT quando a rodada é cortada
+FINISHED='[{"group":"round-robin","totalLag":0,"totalEvents":10,"maxPartitionLag":0,"processed":10},{"group":"by-type-status","totalLag":0,"totalEvents":10,"maxPartitionLag":0,"processed":10},{"group":"kafka-default","totalLag":0,"totalEvents":10,"maxPartitionLag":0,"processed":11}]'
+consumer_status() { printf '%s' "$FINISHED"; }
+consumer_alive() { return 0; }
+: > "$WORK/producer.txt"; declare -A TAIL=(); CONSUMER_DOWN=""; LAST_STATUS=""
+wait_tail "$WORK/producer.txt" "$(date +%s)" 60 app1.log > /dev/null
+check "braços terminados entram no TAIL" "3" "${#TAIL[@]}"
+check "rodada completa não grava TIMEOUT" "0" "$(grep -c '^TIMEOUT$' "$WORK/producer.txt")"
+check "o último status lido fica guardado" "$FINISHED" "$LAST_STATUS"
+
+consumer_status() { return 1; }
+consumer_alive() { return 1; }
+: > "$WORK/producer.txt"; declare -A TAIL=(); CONSUMER_DOWN=""; LAST_STATUS=""
+wait_tail "$WORK/producer.txt" "$(date +%s)" 60 app1.log > /dev/null
+check "consumer fora do ar grava TIMEOUT" "1" "$(grep -c '^TIMEOUT$' "$WORK/producer.txt")"
+check "consumer fora do ar fica marcado" "1" "$CONSUMER_DOWN"
+check "consumer fora do ar é explicado no producer.txt" "1" "$(grep -c 'parou de responder' "$WORK/producer.txt")"
+rm -rf "$WORK"
+
+[ "$FAILURES" -eq 0 ] && echo "todos os testes passaram" || { echo "$FAILURES teste(s) falharam"; exit 1; }

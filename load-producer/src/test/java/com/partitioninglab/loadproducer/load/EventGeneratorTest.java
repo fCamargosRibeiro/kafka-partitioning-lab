@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.within;
 class EventGeneratorTest {
 
     @Test
-    void dadoMesmaSemente_quandoGerarEventos_deveProduzirAMesmaSequencia() {
+    void givenSameSeed_whenGeneratingEvents_thenProducesSameSequence() {
         // Given
         EventGenerator a = new EventGenerator(Distribution.UNIFORM, 7);
         EventGenerator b = new EventGenerator(Distribution.UNIFORM, 7);
@@ -30,7 +30,7 @@ class EventGeneratorTest {
     }
 
     @Test
-    void dadoDistribuicaoSkewed_quandoGerarEventos_deveConcentrarSessentaPorCentoEmOpen() {
+    void givenSkewedDistribution_whenGeneratingEvents_thenConcentratesSixtyPercentInOpen() {
         // Given
         EventGenerator generator = new EventGenerator(Distribution.SKEWED, 42);
         int total = 100_000;

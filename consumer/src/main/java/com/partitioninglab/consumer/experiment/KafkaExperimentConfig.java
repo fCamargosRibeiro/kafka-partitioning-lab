@@ -11,16 +11,18 @@ import org.springframework.kafka.core.KafkaAdmin;
 import org.springframework.kafka.listener.ConcurrentMessageListenerContainer;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
+import java.util.Arrays;
+
 @Configuration
 @EnableScheduling
 class KafkaExperimentConfig {
 
-    // Mesmo número de partições e mesma configuração nos dois tópicos
+    // Mesmo número de partições e mesma configuração em todos os tópicos; um braço novo entra sem mexer aqui
     @Bean
     public KafkaAdmin.NewTopics experimentTopics() {
-        return new KafkaAdmin.NewTopics(
-                new NewTopic(ExperimentTopic.BALANCED.topicName(), Topics.PARTITIONS, Topics.REPLICATION_FACTOR),
-                new NewTopic(ExperimentTopic.BY_TYPE_STATUS.topicName(), Topics.PARTITIONS, Topics.REPLICATION_FACTOR));
+        return new KafkaAdmin.NewTopics(Arrays.stream(ExperimentTopic.values())
+                .map(topic -> new NewTopic(topic.topicName(), Topics.PARTITIONS, Topics.REPLICATION_FACTOR))
+                .toArray(NewTopic[]::new));
     }
 
     @Bean

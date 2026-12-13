@@ -41,9 +41,10 @@ import static org.mockito.Mockito.verify;
  */
 class TopicResetterTest {
 
-    private static final String BALANCED = ExperimentTopic.BALANCED.topicName();
+    private static final String ROUND_ROBIN = ExperimentTopic.ROUND_ROBIN.topicName();
     private static final String BY_TYPE_STATUS = ExperimentTopic.BY_TYPE_STATUS.topicName();
-    private static final List<ExperimentTopic> BOTH = List.of(ExperimentTopic.values());
+    private static final String KAFKA_DEFAULT = ExperimentTopic.KAFKA_DEFAULT.topicName();
+    private static final List<ExperimentTopic> ALL = List.of(ExperimentTopic.values());
     private static final Node LEADER = new Node(1, "localhost", 9092);
 
     private final Set<String> existingTopics = new HashSet<>();
@@ -53,56 +54,56 @@ class TopicResetterTest {
     private final TopicResetter topicResetter = new TopicResetter(adminClient);
 
     @Test
-    void dadoSoUmTopicoExistente_quandoResetar_deveApagarSoEleERecriarOsDois() throws Exception {
+    void givenOnlyOneExistingTopic_whenResetting_thenDeletesOnlyItAndRecreatesBoth() throws Exception {
         // Given
-        existingTopics.add(BALANCED);
+        existingTopics.add(ROUND_ROBIN);
 
         // When
-        topicResetter.reset(BOTH);
+        topicResetter.reset(ALL);
 
         // Then
-        verify(adminClient).deleteTopics(List.of(BALANCED));
-        verify(adminClient, times(1)).createTopics(argThat(creating(BALANCED)));
+        verify(adminClient).deleteTopics(List.of(ROUND_ROBIN));
+        verify(adminClient, times(1)).createTopics(argThat(creating(ROUND_ROBIN)));
         verify(adminClient, times(1)).createTopics(argThat(creating(BY_TYPE_STATUS)));
     }
 
     @Test
-    void dadoNenhumTopicoExistente_quandoResetar_deveCriarSemApagar() throws Exception {
+    void givenNoExistingTopic_whenResetting_thenCreatesWithoutDeleting() throws Exception {
         // When
-        topicResetter.reset(BOTH);
+        topicResetter.reset(ALL);
 
         // Then
         verify(adminClient, never()).deleteTopics(argThat((Collection<String> names) -> true));
-        verify(adminClient, times(2)).createTopics(argThat((Collection<NewTopic> topics) -> true));
+        verify(adminClient, times(3)).createTopics(argThat((Collection<NewTopic> topics) -> true));
     }
 
     @Test
-    void dadoNomeAindaOcupadoPelaExclusao_quandoResetar_deveTentarCriarDeNovoAteConseguir() throws Exception {
+    void givenNameStillTakenByDeletion_whenResetting_thenRetriesCreationUntilItSucceeds() throws Exception {
         // Given
-        existingTopics.add(BALANCED);
-        createAttemptsWhileDeleting.put(BALANCED, 2);
+        existingTopics.add(ROUND_ROBIN);
+        createAttemptsWhileDeleting.put(ROUND_ROBIN, 2);
 
         // When
-        topicResetter.reset(List.of(ExperimentTopic.BALANCED));
+        topicResetter.reset(List.of(ExperimentTopic.ROUND_ROBIN));
 
         // Then
-        verify(adminClient, times(3)).createTopics(argThat(creating(BALANCED)));
+        verify(adminClient, times(3)).createTopics(argThat(creating(ROUND_ROBIN)));
     }
 
     @Test
-    void dadoParticoesAindaSemLider_quandoResetar_deveEsperarTodasTeremLider() throws Exception {
+    void givenPartitionsWithoutLeaderYet_whenResetting_thenWaitsForAllToHaveLeader() throws Exception {
         // Given
         describeAnswers.addAll(List.of("unknown", "no-leader", "leader"));
 
         // When
-        topicResetter.reset(BOTH);
+        topicResetter.reset(ALL);
 
         // Then
-        verify(adminClient, times(3)).describeTopics(List.of(BALANCED, BY_TYPE_STATUS));
+        verify(adminClient, times(3)).describeTopics(List.of(ROUND_ROBIN, BY_TYPE_STATUS, KAFKA_DEFAULT));
     }
 
     @Test
-    void dadoContextoEncerrando_quandoDestruir_deveFecharOClienteComTimeoutCurto() {
+    void givenContextShuttingDown_whenDestroying_thenClosesClientWithShortTimeout() {
         // When
         topicResetter.closeAdminClient();
 

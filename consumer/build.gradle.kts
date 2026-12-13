@@ -4,13 +4,15 @@ plugins {
     id("io.spring.dependency-management")
 }
 
-description = "Consumers dos dois braços do experimento e medição do drain"
+description = "Consumers dos três braços do experimento, com medição de lag e latência"
 
 dependencies {
     implementation(project(":event-contract"))
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-kafka")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
+    // Percentis do /experiment/status (spec D9); a mesma versão que o Micrometer já trazia
+    implementation("org.hdrhistogram:HdrHistogram:2.2.2")
     runtimeOnly("io.micrometer:micrometer-registry-prometheus")
     compileOnly("org.projectlombok:lombok")
     annotationProcessor("org.projectlombok:lombok")
@@ -18,6 +20,8 @@ dependencies {
     // Unitários: sem Spring, só JUnit, Mockito e AssertJ
     testImplementation(testFixtures(project(":event-contract")))
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    // Os buckets do histograma só existem num registry com percentis agregáveis: o SimpleMeterRegistry não os gera
+    testImplementation("io.micrometer:micrometer-registry-prometheus")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
     // Integração: endpoints com slice (@WebMvcTest), sem Kafka
