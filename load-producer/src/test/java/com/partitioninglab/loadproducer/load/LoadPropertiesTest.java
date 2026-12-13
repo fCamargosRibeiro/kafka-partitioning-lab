@@ -1,5 +1,6 @@
 package com.partitioninglab.loadproducer.load;
 
+import com.partitioninglab.serviceorder.api.ExperimentTopic;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -53,6 +54,40 @@ class LoadPropertiesTest {
 
         // Then
         assertThat(properties.duration()).isZero();
+    }
+
+    // lotes-menores-e-readme-ingles R4: o --target aceita o braço novo, e o all inclui os quatro
+    @Test
+    void givenSmallBatchTarget_whenResolvingTopics_thenReturnsOnlyThatArm() {
+        // Given
+        LoadProperties properties = propertiesWithTarget("kafka-default-small-batch");
+
+        // When / Then
+        assertThat(properties.targetTopics()).containsExactly(ExperimentTopic.KAFKA_DEFAULT_SMALL_BATCH);
+    }
+
+    @Test
+    void givenAllTarget_whenResolvingTopics_thenReturnsTheFourArms() {
+        // Given
+        LoadProperties properties = propertiesWithTarget("all");
+
+        // When / Then
+        assertThat(properties.targetTopics()).containsExactly(ExperimentTopic.ROUND_ROBIN, ExperimentTopic.BY_TYPE_STATUS,
+                ExperimentTopic.KAFKA_DEFAULT, ExperimentTopic.KAFKA_DEFAULT_SMALL_BATCH);
+    }
+
+    @Test
+    void givenUnknownTarget_whenResolvingTopics_thenFailsNamingIt() {
+        // Given
+        LoadProperties properties = propertiesWithTarget("balanced");
+
+        // When / Then
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, properties::targetTopics);
+        assertThat(error).hasMessage("Braço desconhecido: balanced");
+    }
+
+    private static LoadProperties propertiesWithTarget(String target) {
+        return new LoadProperties(1, Duration.ofSeconds(1), Distribution.UNIFORM, target, true, 42);
     }
 
     private static LoadProperties propertiesWith(int rate, Duration duration) {

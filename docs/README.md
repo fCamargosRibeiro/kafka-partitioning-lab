@@ -15,7 +15,8 @@ docs/
 │   ├── kip848-heartbeat-5s/  # KIP-848, heartbeat padrão do broker
 │   ├── kip848-heartbeat-1s/  # KIP-848, heartbeat de 1 s
 │   ├── lab-validation-classic/  # protocolo clássico, medido neste projeto (validação da extração)
-│   ├── round-robin-continuo/ # produção contínua com os três braços (round-robin, by-type-status, kafka-default)
+│   ├── continuo-quatro-bracos/ # produção contínua com os quatro braços (round-robin, by-type-status, kafka-default, kafka-default-small-batch)
+│   ├── round-robin-continuo/ # produção contínua com os três primeiros braços, antes do kafka-default-small-batch
 │   └── v1-ghost-consumers/   # primeira bateria, contaminada; guardada como registro do erro
 ├── evidence/
 │   ├── 01-rebalance-ignora-lag.md
@@ -24,7 +25,7 @@ docs/
 └── logs/                     # logs completos das rodadas (~26 MB); fora do git, só na máquina local
 ```
 
-A bateria `round-robin-continuo` usa a produção contínua e tem outros arquivos (`lag.csv`, `tailSeconds.txt`, `comparativo.md` e `comparativo.gif`), descritos no [README do projeto](../README.md#como-rodar). Ela não entra no `results-summary.csv`.
+As baterias `continuo-quatro-bracos` e `round-robin-continuo` usam a produção contínua e têm outros arquivos (`lag.csv`, `tailSeconds.txt`, `comparativo.md` e `comparativo.gif`), descritos no [README do projeto](../README.md#como-rodar). Elas não entram no `results-summary.csv`.
 
 Nas baterias de drain com pré-carga, cada cenário em `results/<bateria>/<threads>-<distribuição>[-rebalance]/` tem três arquivos:
 - `producer.txt`: membros no group antes da rodada (só nas baterias refeitas) e ocupação de partições de cada tópico.
@@ -73,9 +74,7 @@ A ordem em que as coisas aconteceram, útil como roteiro de artigo ou vídeo:
 
 ```bash
 docker compose up -d
-scripts/run-scenario.sh 50 uniform                                                      # clássico
-GROUP_PROTOCOL=consumer BATTERY=kip848-heartbeat-1s scripts/run-scenario.sh 50 uniform  # KIP-848 (o compose sobe com heartbeat de 1 s)
-scripts/run-scenario.sh 10 uniform 20                                                   # rebalance: 2ª instância em t+20 s
+RATE=100 DURATION=10m scripts/run-scenario.sh 100 uniform   # grava em results/continuo-quatro-bracos/100-uniform
 ```
 
-Para o KIP-848 com heartbeat de 5 s, recrie o broker com `KIP848_HEARTBEAT_MS=5000 docker compose up -d kafka` e use `BATTERY=kip848-heartbeat-5s`. Uma rodada que repete o nome de uma bateria existente sobrescreve o cenário correspondente.
+A pasta padrão é `continuo-quatro-bracos` (com o sufixo do protocolo fora do clássico), e `BATTERY` troca o nome. Uma rodada que repete o nome de uma bateria existente sobrescreve o cenário correspondente. Os comandos das baterias de drain com pré-carga (`--events`, `group=both`, o terceiro argumento do script para a segunda instância) não existem mais; essas baterias ficam como registro.

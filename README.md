@@ -1,16 +1,19 @@
 # kafka-partitioning-lab
 
+[English version](README.en.md)
+
 Experimento com Kafka: **com processamento lento e fluxo contínuo, quanto a estratégia de particionamento pesa na latência?**
 
 A hipótese veio de um caso real num sistema de Pix. Cada mensagem levava cerca de 500 ms para ser processada e o fluxo era alto. Quando várias mensagens seguidas caem na mesma partição, elas formam fila, e a última espera muito mais que a média. Trocar para round-robin espalha as mensagens, acaba com a fila e derruba a latência da cauda.
 
-O domínio é o de um serviço de ordens de serviço. Cada evento tem um id, um tipo (5 valores) e um status (6 valores). Três tópicos idênticos, cada um com 100 partições e o seu próprio consumer group, recebem **os mesmos eventos, no mesmo instante**. Só o jeito de escolher a partição muda:
+O domínio é o de um serviço de ordens de serviço. Cada evento tem um id, um tipo (5 valores) e um status (6 valores). Quatro tópicos idênticos, cada um com 100 partições e o seu próprio consumer group, recebem **os mesmos eventos, no mesmo instante**. Só o jeito de escolher a partição muda:
 
 | Braço | Como o producer envia | O que mostra |
 |---|---|---|
 | `round-robin` | sem chave, com o `RoundRobinPartitioner` | uma mensagem por partição, em rodízio: a fila mais curta possível |
 | `kafka-default` | sem chave e sem particionador configurado (sticky uniforme, KIP-794) | o que acontece quando ninguém pensa em particionamento: o sticky fica numa partição até fechar um lote, e as mensagens chegam em rajadas na mesma partição |
 | `by-type-status` | chave `tipo:status` (hash da chave) | 30 chaves ocupam no máximo 29 das 100 partições (duas chaves colidem), e as outras 71 nunca recebem mensagem |
+| `kafka-default-small-batch` | como o `kafka-default`, com `batch.size=1024` (o padrão é 16 KB) | o mesmo sticky, com lotes menores: ele troca de partição a cada ~7 eventos de ~150 bytes, e não a cada ~100, e as rajadas encolhem |
 
 A carga é contínua: o producer publica a uma taxa fixa (`RATE`, padrão 100 eventos/s por tópico) durante um tempo fixo (`DURATION`, padrão 10 min), com o consumer já ligado. Para cada mensagem, o consumer mede o tempo entre o timestamp do registro no Kafka e o fim do processamento.
 
@@ -23,7 +26,36 @@ O experimento começou dentro do projeto [order-service](https://github.com/fCam
 
 ## Resultado: produção contínua
 
-Uma rodada de 10 min a 100 eventos/s por tópico (60 mil eventos em cada um), 100 threads por braço, 500 ms por mensagem, distribuição uniforme e protocolo clássico. Os arquivos estão em [`docs/results/round-robin-continuo/100-uniform/`](docs/results/round-robin-continuo/100-uniform/).
+Uma rodada de 10 min a 100 eventos/s por tópico (60 mil eventos em cada um), 100 threads por braço, 500 ms por mensagem, distribuição uniforme e protocolo clássico. Os arquivos estão em [`docs/results/continuo-quatro-bracos/100-uniform/`](docs/results/continuo-quatro-bracos/100-uniform/).
+
+| | round-robin | by-type-status | kafka-default | kafka-default-small-batch |
+|---|---|---|---|---|
+| Partições usadas | 100/100 | 29/100 | 100/100 | 100/100 |
+| Fator máx/média | 1,00 | 6,79 | 2,10 | 1,18 |
+| Eventos por thread (mín–máx) | 600–600 | 0–4.073 | 148–1.262 | 490–705 |
+| Maior fila numa partição | 1 | 2.972 | 444 | 65 |
+| Latência P50 | 507 ms | 210,9 s | 30,0 s | 2,3 s |
+| Latência P95 | 509 ms | 419,8 s | 97,8 s | 6,6 s |
+| Latência P99 | 509 ms | 1.228,8 s | 128,0 s | 9,7 s |
+| Latência máxima | 678 ms | 1.438,5 s | 179,8 s | 22,4 s |
+| Tempo para zerar o lag depois da produção | 1 s | 1.439 s | 133 s | 9 s |
+
+![Lag total por braço ao longo da rodada](docs/results/continuo-quatro-bracos/100-uniform/comparativo.gif)
+
+**A hipótese se confirmou.** Com os mesmos eventos, a mesma taxa e o mesmo consumer:
+
+- **`round-robin`: nenhuma fila.** Cada partição recebeu exatamente 600 eventos, e a maior fila numa partição foi de 1 mensagem. A latência é o próprio custo de processamento: P99 de 509 ms para 500 ms de custo. O lag zerou 1 s depois do fim da produção.
+- **`kafka-default`: fila em rajadas, mesmo usando as 100 partições.** O sticky manda um lote inteiro (16 KB, ~100 eventos) para a mesma partição. A partição mais cheia recebeu 1.262 eventos em 600 s, mais que os 1.200 que uma thread processa nesse tempo. Nas rajadas, uma partição chegou a ter 444 mensagens na fila, e o lag do braço ficou em torno de 5 mil durante a rodada. O P50 já é de 30 s, e o P99 de 128 s, **cerca de 250 vezes o do round-robin**.
+- **`kafka-default-small-batch`: o mesmo sticky, com rajadas menores.** Com `batch.size=1024`, o lote fecha com ~7 eventos e o sticky troca de partição 14 vezes mais cedo. A distribuição ficou perto da uniforme: de 490 a 705 eventos por partição, fator 1,18. A maior fila caiu de 444 para 65 mensagens, o lag do braço ficou em torno de 400, e o P99 caiu de 128 s para 9,7 s. Ainda é 19 vezes o do round-robin: mesmo pequenas, as rajadas formam fila numa partição atendida por uma thread só.
+- **`by-type-status`: o teto de paralelismo vira backlog.** Com 29 partições ocupadas, o braço processa no máximo 58 de 100 eventos/s, e o lag cresceu a rodada inteira, até ~27 mil mensagens. A partição com duas chaves recebeu 4.073 eventos, ou 2.036 s de trabalho para uma única thread. Depois que as outras partições esvaziam, só ela segura o lag, que é a cauda longa do gráfico depois dos 17 min. O lag levou 24 min para zerar depois da produção.
+
+O fator máx/média explica a ordem dos quatro braços: 1,00 no round-robin, 1,18 no kafka-default-small-batch, 2,10 no kafka-default e 6,79 no by-type-status. Com uma thread por partição, quem define a latência da cauda é a partição mais cheia, e não a média.
+
+Neste experimento, o lote menor não custa requisições a mais ao broker. Com `linger.ms=5` e um evento a cada 10 ms por tópico, cada lote já sai com um evento só, e o `batch.size` muda apenas o momento em que o sticky troca de partição. Num fluxo maior, em que os lotes enchem antes do `linger.ms`, um `batch.size` menor manda mais requisições, e essa troca precisa ser medida. A distribuição do sticky também depende da taxa: numa rodada curta a 20 eventos/s, o `kafka-default` ocupou só 9 das 100 partições (fator 12,67), porque cada lote demora mais para fechar. Os números são de uma rodada, numa máquina só, e servem para comparar os braços, não como benchmark absoluto.
+
+### Rodada com três braços
+
+A primeira rodada contínua, antes do `kafka-default-small-batch`, teve os mesmos parâmetros e os mesmos três primeiros braços. Os números ficaram próximos aos da rodada de quatro braços. Os arquivos estão em [`docs/results/round-robin-continuo/100-uniform/`](docs/results/round-robin-continuo/100-uniform/), com o [GIF](docs/results/round-robin-continuo/100-uniform/comparativo.gif).
 
 | | round-robin | by-type-status | kafka-default |
 |---|---|---|---|
@@ -37,17 +69,16 @@ Uma rodada de 10 min a 100 eventos/s por tópico (60 mil eventos em cada um), 10
 | Latência máxima | 663 ms | 1.474,8 s | 293,8 s |
 | Tempo para zerar o lag depois da produção | 1 s | 1.476 s | 131 s |
 
-![Lag total por braço ao longo da rodada](docs/results/round-robin-continuo/100-uniform/comparativo.gif)
+## Quando o round-robin não serve
 
-**A hipótese se confirmou.** Com os mesmos eventos, a mesma taxa e o mesmo consumer:
+O round-robin ganhou aqui porque os eventos são independentes: qualquer thread pode processar qualquer evento, em qualquer ordem. Quando a ordem importa, ele não serve.
 
-- **`round-robin`: nenhuma fila.** Cada partição recebeu exatamente 600 eventos, e a maior fila numa partição foi de 1 mensagem. A latência é o próprio custo de processamento: P99 de 531 ms para 500 ms de custo. O lag zerou 1 s depois do fim da produção.
-- **`kafka-default`: fila em rajadas, mesmo usando as 100 partições.** O sticky manda um lote inteiro para a mesma partição. A partição mais cheia recebeu 1.198 eventos em 600 s, o que dá 2 por segundo, exatamente a capacidade de uma thread. Nas rajadas, uma partição chegou a ter 668 mensagens na fila. O P50 já é de 29 s, e o P99 de 181 s, **cerca de 340 vezes o do round-robin**.
-- **`by-type-status`: o teto de paralelismo vira backlog.** Com 29 partições ocupadas, o braço processa no máximo 58 de 100 eventos/s, e o lag cresceu a rodada inteira, até ~27 mil mensagens. A partição com duas chaves recebeu 4.073 eventos, ou 2.036 s de trabalho para uma única thread. Depois que as outras partições esvaziam, só ela segura o lag, que é a cauda longa do gráfico depois dos 17 min. O lag levou 24,6 min para zerar depois da produção, e a mensagem mais atrasada esperou 24,6 min.
+- **O Kafka só garante ordem dentro de uma partição.** Duas mensagens na mesma partição são lidas na ordem em que foram gravadas. Em partições diferentes, não há ordem nenhuma entre elas.
+- **Sem chave, os eventos de uma mesma entidade se espalham.** No `round-robin`, no `kafka-default` e no `kafka-default-small-batch`, os eventos de uma mesma ordem de serviço (`OPEN`, depois `PROCESSING`, depois `DONE`) caem em partições diferentes e são processados por threads diferentes, ao mesmo tempo. O `DONE` pode terminar antes do `OPEN`. Lotes menores não mudam isso: só encurtam as rajadas.
+- **Quando a ordem por entidade importa, a chave é o id da entidade.** Com uma chave de alta cardinalidade, todos os eventos de uma ordem vão para a mesma partição, na ordem, e as milhares de ordens diferentes se espalham pelas 100 partições. É o braço `balanced` da [bateria anterior](#bateria-anterior-drain-com-pré-carga-balanced-x-by-type-status), que ocupou 100 de 100 partições e escalou com as threads. A fila de uma partição passa a ser a soma das ordens que caem nela, e não uma rajada do producer.
+- **Uma chave de baixa cardinalidade, como `tipo:status`, não resolve.** Ela dá ordem por categoria, que raramente é o que se quer: a mesma ordem muda de chave quando muda de status. E ela limita o paralelismo ao número de chaves, como mostra o `by-type-status`.
 
-O fator máx/média explica a ordem dos três braços: 1,00 no round-robin, 2,00 no kafka-default e 6,79 no by-type-status. Com uma thread por partição, quem define a latência da cauda é a partição mais cheia, e não a média.
-
-Uma ressalva sobre o `kafka-default`: a distribuição do sticky depende da taxa. Numa rodada curta a 20 eventos/s, ele ocupou só 9 das 100 partições (fator 12,67), porque cada lote demora mais para fechar. A 100 eventos/s, passou a usar as 100. Os números são de uma rodada, numa máquina só, e servem para comparar os braços, não como benchmark absoluto.
+Em resumo: round-robin para eventos independentes, em que só a latência importa; chave com o id da entidade quando a ordem por entidade é requisito.
 
 ## Stack
 
@@ -64,8 +95,8 @@ kafka-partitioning-lab/
 ├── buildSrc/         # convention plugin do Gradle: toolchain, repositórios e suítes de teste
 ├── event-contract/   # contrato (pacote serviceorder.api): ServiceOrderEvent, tópicos e a estratégia de cada braço
 │                     #   src/test-commons: ServiceOrderEventProvider, compartilhado pelos testes dos outros módulos
-├── load-producer/    # CLI (componente load): recria os tópicos e publica a carga contínua nos três, por taxa e duração
-├── consumer/         # componentes serviceorder (três @KafkaListener que sobem parados, processors, métricas, latência)
+├── load-producer/    # CLI (componente load): recria os tópicos e publica a carga contínua em todos, por taxa e duração
+├── consumer/         # componentes serviceorder (um @KafkaListener por braço, que sobe parado; processors, métricas, latência)
 │                     #   e experiment (POST /experiment/start, status, monitor de lag); um usa o outro só pelo api/
 ├── observability/    # Prometheus e Grafana
 ├── scripts/          # run-scenario.sh (uma rodada de ponta a ponta), Comparativo.java (tabela e GIF) e os testes deles
@@ -85,16 +116,16 @@ Uma rodada inteira com o script, que grava o resultado em `docs/results/` e os l
 ```bash
 docker compose up -d
 RATE=100 DURATION=10m scripts/run-scenario.sh 100 uniform     # a rodada do resultado acima (~35 min no total)
-java scripts/Comparativo.java docs/results/round-robin-continuo/100-uniform   # comparativo.md e comparativo.gif
+java scripts/Comparativo.java docs/results/continuo-quatro-bracos/100-uniform   # comparativo.md e comparativo.gif
 ```
 
-O script gera os jars, espera os groups ficarem vazios, recria os tópicos, sobe o consumer e faz o start com `group=all`. Depois ele espera as 300 partições terem dono e ficarem estáveis por 10 s, roda o producer e espera o lag dos três braços zerar, até `DURATION` + 30 min. Por fim, coleta os resultados e encerra o consumer de forma graciosa.
+O script gera os jars, espera os groups ficarem vazios, recria os tópicos, sobe o consumer e faz o start com `group=all`. Depois ele espera as 400 partições terem dono e ficarem estáveis por 10 s, roda o producer e espera o lag de todos os braços zerar, até `DURATION` + 30 min. A lista de braços fica no `scripts/scenario-functions.sh`. Por fim, coleta os resultados e encerra o consumer de forma graciosa.
 
 Variáveis do script:
 - `RATE` (padrão 100): eventos por segundo em cada tópico.
 - `DURATION` (padrão `10m`): tempo de produção, com número e uma unidade (`30s`, `10m`, `1h`).
 - `PROCESSING_COST` (padrão `500ms` no script).
-- `GROUP_PROTOCOL` (`classic` ou `consumer`) e `BATTERY` (nome da pasta; padrão `round-robin-continuo`, com o sufixo do protocolo fora do clássico).
+- `GROUP_PROTOCOL` (`classic` ou `consumer`) e `BATTERY` (nome da pasta; padrão `continuo-quatro-bracos`, com o sufixo do protocolo fora do clássico).
 - Argumentos: `<threads>` (a rodada da spec usa 100) e `<uniform|skewed>`. O terceiro argumento, da segunda instância, não faz parte desta bateria e é recusado.
 
 Arquivos de cada rodada, em `docs/results/<bateria>/<threads>-<distribuição>/`:
@@ -111,7 +142,7 @@ Também dá para rodar as partes à mão:
 # 1. Consumer (os listeners sobem parados)
 CONCURRENCY=100 PROCESSING_COST=500ms ./gradlew :consumer:bootRun
 
-# 2. Liga os três braços e acompanha
+# 2. Liga todos os braços e acompanha
 curl -X POST "localhost:8080/experiment/start?group=all"
 curl -s localhost:8080/experiment/status
 
@@ -119,7 +150,7 @@ curl -s localhost:8080/experiment/status
 ./gradlew :load-producer:bootRun --args="--rate=100 --duration=10m --reset-topics=false"
 ```
 
-O `group` aceita `round-robin`, `by-type-status`, `kafka-default` ou `all` (padrão). Com outro valor, a resposta é `400` com corpo `application/problem+json` (RFC 9457), cujo `detail` lista os valores aceitos, e nenhum listener é ligado.
+O `group` aceita `round-robin`, `by-type-status`, `kafka-default`, `kafka-default-small-batch` ou `all` (padrão). Com outro valor, a resposta é `400` com corpo `application/problem+json` (RFC 9457), cujo `detail` lista os valores aceitos, e nenhum listener é ligado.
 
 O `/experiment/status` traz, por braço: `group`, `topic`, `groupProtocol`, `state`, `startedAt`, `drainSeconds`, `assignmentSettledSeconds`, `stableDrainSeconds`, `totalLag`, `totalEvents`, `emptyPartitions`, `maxPartitionLag` e `processed`, e os campos desta bateria:
 - `latencyP50Ms`, `latencyP95Ms`, `latencyP99Ms` e `latencyMaxMs`: do timestamp do registro no Kafka ao fim do processamento, em todas as mensagens desde o start do braço, com erro relativo de até 1%. Ficam `null` antes da primeira mensagem processada.
@@ -129,7 +160,7 @@ Com produção contínua, o lag pode zerar no meio da rodada, e então o `state`
 
 Acompanhe pelo dashboard em http://localhost:3000/d/partitioning-experiment: lag total e por partição, throughput por braço e por thread, mensagens processadas por partição e P50/P95/P99 de latência por braço.
 
-Parâmetros do producer: `--rate` (padrão 100, eventos por segundo em cada tópico), `--duration` (padrão `10m`; `0s` só recria os tópicos), `--distribution=uniform|skewed`, `--target=all|round-robin|by-type-status|kafka-default` (padrão `all`), `--reset-topics` (padrão `true`) e `--seed` (padrão 42). A distribuição `skewed` sorteia 60% `OPEN`, 20% `PROCESSING` e 5% para cada um dos outros status. O tipo é sempre uniforme. No fim, o log traz por tópico os eventos publicados, a ocupação das partições e o maior atraso do envio em relação ao agendado.
+Parâmetros do producer: `--rate` (padrão 100, eventos por segundo em cada tópico), `--duration` (padrão `10m`; `0s` só recria os tópicos), `--distribution=uniform|skewed`, `--target=all|round-robin|by-type-status|kafka-default|kafka-default-small-batch` (padrão `all`), `--reset-topics` (padrão `true`) e `--seed` (padrão 42). A distribuição `skewed` sorteia 60% `OPEN`, 20% `PROCESSING` e 5% para cada um dos outros status. O tipo é sempre uniforme. No fim, o log traz por tópico os eventos publicados, a ocupação das partições e o maior atraso do envio em relação ao agendado.
 
 Parâmetros do consumer:
 - `CONCURRENCY` (padrão 10; o script passa o primeiro argumento).
@@ -153,7 +184,7 @@ docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-se
 ./gradlew check           # todas as suítes de todos os módulos
 ./gradlew test            # só os unitários (src/test): sem Spring nem Docker
 ./gradlew testIntegration # integração (src/test-integration): endpoints com @WebMvcTest, sem Kafka nem Docker
-./gradlew testComponent   # componente (src/test-component): os três braços ponta a ponta com Kafka no Testcontainers, nos dois protocolos
+./gradlew testComponent   # componente (src/test-component): os quatro braços ponta a ponta com Kafka no Testcontainers, nos dois protocolos
 
 bash scripts/scenario-functions-test.sh   # funções do run-scenario.sh
 bash scripts/comparativo-test.sh          # Comparativo.java sobre a pasta de exemplo em scripts/testdata

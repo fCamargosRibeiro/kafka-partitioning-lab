@@ -45,6 +45,7 @@ Regras: R11. Critério: CA6.
 - [x] Teste (vermelho): o exemplo do `comparativo-test.sh` passou a ter os quatro braços (tabela esperada com quatro colunas) e ganhou o caso da pasta antiga, de três braços, com "—" no braço que falta. Falharam 6: a tabela e as linhas conferidas tinham só três colunas.
 - [x] `ARMS` com os quatro braços e a quarta cor (slot 4, `#f2a600`). A margem direita do GIF passou de 150 para 220 px, para o rótulo direto `kafka-default-small-batch` caber. A falta de dados de um braço já virava "—". Os quadros do meio e do fim foram conferidos a olho: legenda numa linha, rótulos sem corte e empilhados quando as pontas coincidem.
 - [x] Correções da revisão: com `TIMEOUT`, "> limite" só aparece no braço que rodou (está no `status.json` ou no `lag.csv`) e não zerou o lag; o braço que não existia na rodada continua "—". Teste de regressão: pasta de três braços com `TIMEOUT`, que mostrava "> limite" no `kafka-default-small-batch`. O `TopicResetterTest` passou a conferir a recriação dos quatro tópicos, e o teste de componente lê `dashboard.path` só nos testes do dashboard, com mensagem clara quando falta.
+- [x] Correção da revisão (`4d2eef8`): a legenda do GIF só lista os braços que têm amostra no `lag.csv`; numa pasta de três braços, o amarelo do `kafka-default-small-batch` não aparece. Teste de regressão no `comparativo-test.sh` (caso 11).
 
 ## T6. Dashboard com o quarto braço
 
@@ -53,22 +54,28 @@ Regras: R12. Critério: CA7.
 - [x] Teste (vermelho): cada filtro por thread do dashboard (`name=~`) casa com as threads de um braço só, e todo braço tem o seu painel. Falhou com `kafka-default-.*`, que também pegava as threads `kafka-default-small-batch-N`: com o braço novo, o painel do `kafka-default` mostraria 200 threads.
 - [x] Os filtros por thread passam a `<braço>-[0-9]+`. Entram três painéis do braço novo (throughput por thread, processados por partição e lag por partição); as linhas por braço passam de três painéis de largura 8 para quatro de largura 6. Os painéis por `group` já mostravam o braço novo.
 - [x] Conferido pela API do Grafana com os dados da fumaça: 100 threads em cada filtro, 100 partições no lag do braço novo e os quatro braços no lag total.
+- [x] Correção da revisão (`4d2eef8`): o teste dos filtros por thread saiu do teste de componente para a suíte de unitários (`DashboardThreadFilterTest`), porque só lê o JSON do dashboard e não precisa de Docker.
 
 ## T7. Rodada de 10 min e README
 
 Regras: R15, R16, R18a, R19. Critérios: CA8, CA9.
 
-- [ ] Rodada `RATE=100 DURATION=10m scripts/run-scenario.sh 100 uniform` em `docs/results/continuo-quatro-bracos/100-uniform/`, com o comparativo.
-- [ ] README com o braço novo, o resultado e a seção "Quando o round-robin não serve". `docs/README.md` com a bateria nova.
+- [x] Rodada `RATE=100 DURATION=10m scripts/run-scenario.sh 100 uniform` em `docs/results/continuo-quatro-bracos/100-uniform/`, sem TIMEOUT, com o comparativo. Start em 10 s, atribuição estável em 18 s. P99: round-robin 509 ms, kafka-default-small-batch 9,7 s, kafka-default 128,0 s, by-type-status 1.228,8 s. Maior fila numa partição: 1, 65, 444 e 2.972. O GIF foi conferido a olho (quadro do meio e o último).
+- [x] README com o braço novo na tabela de braços, o resultado de quatro braços, a rodada de três braços como histórico (tabela e link do GIF) e a seção "Quando o round-robin não serve". `docs/README.md` com a bateria nova na árvore e o "Reproduzir" com o comando atual (os comandos das baterias de drain não existem mais).
 
 ## T8. README em inglês
 
 Regras: R17, R18. Critério: CA9.
 
-- [ ] `README.en.md` traduzindo o README inteiro, com links mútuos no topo, e a exceção no CODING_STANDARDS §8.
+- [x] `README.en.md` traduzindo o README inteiro, com links mútuos no topo: as mesmas 11 seções, 55 linhas de tabela e os mesmos links, com a âncora da bateria anterior em inglês. Os números usam a notação em inglês (ponto decimal, vírgula de milhar); os rótulos do GIF, em português, são explicados abaixo dele. A exceção está no CODING_STANDARDS §8.
 
 ## Fechamento
 
 Critério: CA10.
 
-- [ ] `gradlew.bat clean check --rerun-tasks` com Docker, sem testes pulados, e os testes em bash passando.
+- [x] `gradlew.bat clean check --rerun-tasks` com Docker: 80 testes, 0 falhas, 0 pulados. `scenario-functions-test.sh` e `comparativo-test.sh` passam.
+
+## Revisão geral
+
+- [x] Os critérios CA1 a CA10 foram conferidos contra o código, os testes e a documentação. A única lacuna foi de cobertura no CA3: nenhum teste do producer conferia o `--target` do braço novo. O `LoadPropertiesTest` ganhou três testes: `kafka-default-small-batch` resolve só o braço novo, `all` resolve os quatro, e um valor desconhecido falha nomeando o valor. Eles passaram de primeira, porque o comportamento já vinha do enum.
+- [x] O comparativo da rodada de quatro braços, gerado de novo com o `Comparativo.java` atual (depois do `4d2eef8`), saiu idêntico ao gravado, na tabela e no GIF.
