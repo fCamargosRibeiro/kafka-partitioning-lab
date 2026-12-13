@@ -4,7 +4,7 @@ plugins {
     id("io.spring.dependency-management")
 }
 
-description = "Gerador de carga didático: publica os mesmos eventos nos três tópicos do experimento, por taxa e duração"
+description = "Gerador de carga didático: publica os mesmos eventos em todos os tópicos do experimento, por taxa e duração"
 
 dependencies {
     implementation(project(":event-contract"))

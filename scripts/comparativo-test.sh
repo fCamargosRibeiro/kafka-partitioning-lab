@@ -111,4 +111,39 @@ if generate "$DIR" && grep -q "^| Tempo para zerar o lag depois da produção | 
   pass "pasta de três braços com TIMEOUT mostra — no braço que falta"
 else fail "pasta de três braços com TIMEOUT mostra — no braço que falta" "$(cat "$WORK/out.txt"; grep zerar "$DIR/comparativo.md" 2>/dev/null)"; fi
 
+# 11. Legenda do GIF só com os braços que rodaram: na pasta de três braços o amarelo do kafka-default-small-batch
+# não aparece em nenhum pixel do primeiro quadro; na pasta completa, aparece. Tolerância para a quantização do GIF
+cat > "$WORK/Amarelo.java" <<'EOF'
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.File;
+
+class Amarelo {
+    public static void main(String[] args) throws Exception {
+        BufferedImage image = ImageIO.read(new File(args[0]));
+        int count = 0;
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                int rgb = image.getRGB(x, y);
+                int r = rgb >> 16 & 0xff, g = rgb >> 8 & 0xff, b = rgb & 0xff;
+                if (Math.abs(r - 0xf2) + Math.abs(g - 0xa6) + Math.abs(b) < 40) {
+                    count++;
+                }
+            }
+        }
+        System.out.println(count);
+    }
+}
+EOF
+yellow() { java "$WORK/Amarelo.java" "$1" 2>&1; }
+DIR=$(prepare legenda-tres-bracos)
+for file in producer.txt threads.txt lag.csv tailSeconds.txt; do sed -i '/kafka-default-small-batch/d' "$DIR/$file"; done
+sed -i 's/,{"group":"kafka-default-small-batch"[^}]*}//' "$DIR/status.json"
+FULL=$(prepare legenda-quatro-bracos)
+if generate "$DIR" && generate "$FULL" && [ "$(yellow "$DIR/comparativo.gif")" = "0" ] \
+    && [ "$(yellow "$FULL/comparativo.gif")" -gt 0 ] 2>/dev/null; then
+  pass "legenda do GIF só com os braços que rodaram"
+else fail "legenda do GIF só com os braços que rodaram" \
+  "pixels amarelos: três braços=$(yellow "$DIR/comparativo.gif"), quatro=$(yellow "$FULL/comparativo.gif")"; fi
+
 [ "$FAILURES" -eq 0 ] && echo "todos os testes passaram" || { echo "$FAILURES teste(s) falharam"; exit 1; }

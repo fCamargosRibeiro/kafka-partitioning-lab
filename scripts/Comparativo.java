@@ -322,7 +322,8 @@ public class Comparativo {
         static final int LAST_FRAME_DELAY_CS = 400;
 
         // Paleta categórica da skill de visualização (tema claro), em ordem fixa: azul, laranja, água, amarelo.
-        // O amarelo tem contraste abaixo de 3:1 no branco: por isso a legenda e os rótulos diretos ficam
+        // O amarelo tem contraste abaixo de 3:1 no branco: por isso a legenda e os rótulos diretos ficam na cor do
+        // texto, e a cor da série aparece só na linha e na marquinha ao lado do nome
         static final Map<String, Color> SERIES = Map.of(
                 "round-robin", new Color(0x257de0),
                 "by-type-status", new Color(0xf47230),
@@ -412,7 +413,7 @@ public class Comparativo {
             g.setColor(SURFACE);
             g.fillRect(0, 0, WIDTH, HEIGHT);
 
-            header(g, title, cutoff);
+            header(g, run, title, cutoff);
             grid(g, axes);
             productionEnd(g, axes, run.productionEndSeconds());
             series(g, run, axes, cutoff);
@@ -420,7 +421,7 @@ public class Comparativo {
             return image;
         }
 
-        static void header(Graphics2D g, String title, int cutoff) {
+        static void header(Graphics2D g, Run run, String title, int cutoff) {
             g.setColor(TEXT_PRIMARY);
             g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 20));
             g.drawString("Lag total por braço", LEFT, 34);
@@ -432,10 +433,14 @@ public class Comparativo {
             g.setColor(TEXT_PRIMARY);
             g.drawString(clock, WIDTH - RIGHT + 20, 34);
 
-            // Legenda numa linha, na ordem fixa dos braços
+            // Legenda numa linha, na ordem fixa dos braços, só com os que têm amostra: numa rodada antiga, de três
+            // braços, o kafka-default-small-batch não aparece, como em series()
             g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
             int x = LEFT;
             for (String arm : ARMS) {
+                if (run.lag().getOrDefault(arm, List.of()).isEmpty()) {
+                    continue;
+                }
                 g.setColor(SERIES.get(arm));
                 g.fillRoundRect(x, 79, 18, 4, 4, 4);
                 g.setColor(TEXT_PRIMARY);

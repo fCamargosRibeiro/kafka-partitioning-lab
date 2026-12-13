@@ -5,8 +5,8 @@ import java.util.Optional;
 import java.util.function.Function;
 
 /**
- * Os quatro braços do experimento: tópicos idênticos (mesmo número de partições, mesma configuração)
- * que só diferem na forma de escolher a partição.
+ * Os quatro braços do experimento: tópicos idênticos (mesmo número de partições, mesma configuração de tópico)
+ * que só diferem no producer: no particionador ou, no kafka-default-small-batch, no tamanho do lote.
  */
 public enum ExperimentTopic {
 

@@ -30,10 +30,8 @@ import tools.jackson.databind.json.JsonMapper;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.EnumMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
@@ -260,32 +258,8 @@ class PartitioningExperimentIntegrationTest {
         return found;
     }
 
-    // R12: o filtro por thread de um braço não pode pegar as threads de outro; "kafka-default-.*" pegava as do
-    // kafka-default-small-batch. O Prometheus ancora o =~ nas duas pontas, como o String.matches
-    @Test
-    void givenPerThreadPanels_whenMatchingListenerThreadNames_thenEachFilterMatchesExactlyOneArm() throws Exception {
-        // Given
-        Matcher filters = Pattern.compile("name=~\\\\\"([^\\\\]+)\\\\\"").matcher(Files.readString(dashboard()));
-        Set<String> armsWithPanel = new TreeSet<>();
-
-        // When
-        while (filters.find()) {
-            String filter = filters.group(1);
-            List<String> matched = Arrays.stream(ExperimentTopic.values())
-                    .map(ExperimentTopic::arm)
-                    .filter(arm -> (arm + "-0").matches(filter) && (arm + "-99").matches(filter))
-                    .toList();
-
-            // Then
-            assertThat(matched).as("braços cujas threads casam com %s", filter).hasSize(1);
-            armsWithPanel.addAll(matched);
-        }
-        assertThat(armsWithPanel).as("braços com painel por thread")
-                .containsExactlyInAnyOrderElementsOf(Arrays.stream(ExperimentTopic.values()).map(ExperimentTopic::arm).toList());
-    }
-
-    // Caminho absoluto passado pelo Gradle, que também declara o JSON como input da task. Lido só nos testes do
-    // dashboard, para que os outros testes da classe rodem fora da task testComponent
+    // Caminho relativo ao módulo, passado pelo Gradle, que também declara o JSON como input da task. Lido só no teste
+    // do dashboard, para que os outros testes da classe rodem fora da task testComponent
     private static Path dashboard() {
         String path = System.getProperty("dashboard.path");
         if (path == null) {

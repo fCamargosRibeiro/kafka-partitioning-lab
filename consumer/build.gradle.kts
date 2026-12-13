@@ -4,7 +4,7 @@ plugins {
     id("io.spring.dependency-management")
 }
 
-description = "Consumers dos três braços do experimento, com medição de lag e latência"
+description = "Consumers dos braços do experimento, com medição de lag e latência"
 
 dependencies {
     implementation(project(":event-contract"))
@@ -38,10 +38,13 @@ dependencies {
     testComponentRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
-// O teste de componente lê o dashboard (spec lotes-menores R14): o JSON é input da task, senão uma mudança só nele
-// deixa a task UP-TO-DATE, e o caminho absoluto vale em qualquer pasta de trabalho
+// Os testes do dashboard (spec lotes-menores R12 e R14) leem o JSON: ele é input das tasks, senão uma mudança só nele
+// deixa a task UP-TO-DATE. O caminho vai relativo ao módulo, que é a pasta de trabalho dos testes: um caminho absoluto
+// entraria na chave de cache e mudaria com a pasta onde o repositório está
 val dashboard = rootProject.file("observability/grafana/dashboards/partitioning-experiment.json")
-tasks.named<Test>("testComponent") {
-    inputs.file(dashboard).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("dashboard")
-    systemProperty("dashboard.path", dashboard.absolutePath)
+listOf("test", "testComponent").forEach { name ->
+    tasks.named<Test>(name) {
+        inputs.file(dashboard).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("dashboard")
+        systemProperty("dashboard.path", dashboard.relativeTo(projectDir).invariantSeparatorsPath)
+    }
 }
