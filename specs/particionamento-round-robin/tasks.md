@@ -162,3 +162,11 @@ Critérios: CA1, CA12.
   - Exceções registradas no CODING_STANDARDS §8, com aprovação do usuário: as interfaces `Ticker` e `EventSender` (há uma chamada por elas no `PacedPublisher`, e elas permitem testar sem broker), a chave nula em `ExperimentTopic.key()` (R2) e os nomes em português em `scripts/` (R24).
   - `gradlew.bat check` depois dessas mudanças: 71 testes, 0 falhas, 0 pulados.
   - O teste de componente do CA8 não verificava as métricas com tag `group` dos três braços (R14): resolvido na T11.
+- [x] Correções de uma segunda revisão, feita pelo usuário em outra sessão (2026-12-13, commit `fc2c351`), com testes:
+  - `LoadRunner`: uma publicação interrompida (Ctrl+C, fim do contexto) devolve o flag de interrupção à thread antes do resumo e relança a exceção. Teste novo no `LoadRunnerTest`.
+  - `run-scenario.sh`: a espera da cauda (`wait_tail`), o amostrador do `lag.csv` (`lag_sampler`, `stop_sampler`) e a contagem de membros (`count_members`) passaram para o `scenario-functions.sh`, com casos novos no `scenario-functions-test.sh`.
+  - A contagem de membros só vale com o Kafka respondendo. Antes, um broker fora do ar contava como "nenhum membro", e a rodada começava assim mesmo. Agora o script encerra com mensagem.
+  - Consumer fora do ar na cauda grava `TIMEOUT` no `producer.txt`, e o comparativo mostra "> limite" em vez de "—". O `status.json` fica com o último status lido, e não com uma resposta vazia.
+  - O amostrador para sem gravar uma amostra em andamento depois do `stop_sampler`, e os PIDs já encerrados são esquecidos, para o `trap` de saída não matar um processo que reuse o número.
+  - Javadoc do `ServiceOrderEvent`: o `id` não é chave de partição em nenhum braço, e o `producedAt` é só informativo.
+  - `gradlew.bat check` com Docker: 72 testes, 0 falhas, 0 pulados. `scenario-functions-test.sh` e `comparativo-test.sh` passam.
