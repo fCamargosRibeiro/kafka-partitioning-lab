@@ -101,7 +101,11 @@ Seam: o próprio script, verificado pela rodada de fumaça contra o broker do `c
 
 Regras: R23. Critério: CA10.
 
-- [ ] Painéis por braço para os três braços, e o painel de P50/P95/P99 com `histogram_quantile`. O dashboard carrega no Grafana.
+Seam: o próprio dashboard, verificado no Grafana e no Prometheus do `compose.yaml`.
+
+- [x] Painéis por braço para os três braços (throughput por thread, processados por partição e lag por partição), e o painel de P50/P95/P99 com `histogram_quantile(q, sum by (group, le) (rate(experiment_event_latency_seconds_bucket[30s])))`. Os painéis por thread e por partição ficam lado a lado, um por braço, sem legenda (100 séries cada).
+- [x] O Grafana carregou a versão 2 do dashboard (16 painéis, `GET /api/dashboards/uid/partitioning-experiment`), sem erro no log.
+- [x] Rodada curta de fumaça (`RATE=20 DURATION=60s`, 100 threads, pasta descartável e apagada depois): as expressões dos painéis, consultadas no Prometheus sobre o intervalo da rodada, trouxeram 3 séries nos percentis e na latência máxima e 100 séries nos painéis por thread e por partição. P50 de pico: 0,49 s no round-robin, 0,52 s no by-type-status e 58 s no kafka-default.
 
 ## T9. Comparativo
 
