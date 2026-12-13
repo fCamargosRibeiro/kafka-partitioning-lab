@@ -31,7 +31,7 @@
       "id": 3, "type": "stat", "title": "Lag total agora",
       "gridPos": { "x": 16, "y": 0, "w": 8, "h": 5 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "targets": [ { "refId": "A", "expr": "max by (group) (experiment_lag_total)", "legendFormat": "{{group}}", "instant": true } ],
+      "targets": [ { "refId": "A", "expr": "max by (group) (experiment_lag)", "legendFormat": "{{group}}", "instant": true } ],
       "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
       "options": { "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }, "colorMode": "value", "graphMode": "none", "textMode": "value_and_name" }
     },
@@ -39,7 +39,7 @@
       "id": 4, "type": "timeseries", "title": "Lag total por braço",
       "gridPos": { "x": 0, "y": 5, "w": 12, "h": 9 },
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "targets": [ { "refId": "A", "expr": "max by (group) (experiment_lag_total)", "legendFormat": "{{group}}" } ],
+      "targets": [ { "refId": "A", "expr": "max by (group) (experiment_lag)", "legendFormat": "{{group}}" } ],
       "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
       "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } }
     },

@@ -37,3 +37,11 @@ dependencies {
     testComponentImplementation("org.testcontainers:testcontainers-kafka")
     testComponentRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
+
+// O teste de componente lê o dashboard (spec lotes-menores R14): o JSON é input da task, senão uma mudança só nele
+// deixa a task UP-TO-DATE, e o caminho absoluto vale em qualquer pasta de trabalho
+val dashboard = rootProject.file("observability/grafana/dashboards/partitioning-experiment.json")
+tasks.named<Test>("testComponent") {
+    inputs.file(dashboard).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("dashboard")
+    systemProperty("dashboard.path", dashboard.absolutePath)
+}
