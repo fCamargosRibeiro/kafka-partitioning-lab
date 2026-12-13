@@ -87,11 +87,15 @@ Seam: o teste de componente, o mesmo confirmado na T1.
 
 Regras: R20–R22. Critério: CA9 (script).
 
-- [ ] `RATE`, `DURATION` e `PROCESSING_COST=500ms` como padrões, e recusa do terceiro argumento.
-- [ ] `members()` com os três groups novos.
-- [ ] Sequência do R21: recriar os tópicos, subir o consumer, start com `all`, esperar a atribuição, produzir, esperar o lag zerar com limite, e gravar `tailSeconds.txt`.
-- [ ] `lag.csv` a cada 5 s durante a produção e a cauda.
-- [ ] Rodada curta de fumaça (`RATE=20 DURATION=30s`) gera todos os arquivos.
+Seam: o próprio script, verificado pela rodada de fumaça contra o broker do `compose.yaml`.
+
+- [x] `RATE`, `DURATION` e `PROCESSING_COST=500ms` como padrões, e recusa do terceiro argumento. Sem argumentos suficientes ou com `DURATION` fora do formato `s`/`m`/`h`, o script também encerra com mensagem, porque o limite da cauda depende dos segundos da duração.
+- [x] `members()` com os três groups novos.
+- [x] Sequência do R21: recriar os tópicos (`--duration=0s`), subir o consumer, start com `all`, esperar as 300 partições com dono e sem mudança por 10 s (`kafka-consumer-groups.sh --describe`), produzir, esperar o lag zerar com `processed == totalEvents` até `DURATION` + 30 min, e gravar `tailSeconds.txt`. Um braço que não zera no limite fica fora do `tailSeconds.txt`, e o `TIMEOUT` fica no `producer.txt`.
+- [x] `lag.csv` a cada 5 s durante a produção e a cauda, com cabeçalho e o tempo contado a partir da linha `Carga:` do log do producer.
+- [x] Os jars são gerados a cada rodada, e o producer roda pelo jar, não pelo `bootRun`, para o início da produção não incluir a compilação. A pasta padrão passa a ser `round-robin-continuo` (com o sufixo do protocolo fora do clássico), para não sobrescrever as baterias antigas em `docs/results/`.
+- [x] Rodada curta de fumaça (`RATE=20 DURATION=30s`, 100 threads) gerou os cinco arquivos: `round-robin` em 100/100 partições (fator 1,00), `by-type-status` em 29/100 (6,33), `kafka-default` em 9/100 (12,67). Cauda: 2 s, 2 s e 34 s. A pasta da fumaça foi apagada.
+- [x] `gradlew.bat check --rerun-tasks` com Docker: 69 testes, 0 falhas, 0 pulados.
 
 ## T8. Dashboard
 
