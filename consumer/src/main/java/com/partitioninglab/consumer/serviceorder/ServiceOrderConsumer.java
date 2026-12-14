@@ -9,7 +9,7 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 /**
- * Um listener por braço, com a mesma configuração e o mesmo service. Todos sobem parados
+ * Um listener por cenário, com a mesma configuração e o mesmo service. Todos sobem parados
  * ({@code autoStartup=false}) e só consomem depois do start; quem liga é o componente do experimento.
  */
 @Component

@@ -3,7 +3,7 @@ package com.partitioninglab.consumer.experiment.api;
 import java.time.Instant;
 
 /**
- * Situação de um braço do experimento, como o {@code GET /experiment/status} devolve.
+ * Situação de um cenário do experimento, como o {@code GET /experiment/status} devolve.
  * Os campos {@code Double} ficam nulos enquanto o valor não existe: faz parte do contrato JSON.
  *
  * @param groupProtocol            {@code classic} ou {@code consumer} (KIP-848)

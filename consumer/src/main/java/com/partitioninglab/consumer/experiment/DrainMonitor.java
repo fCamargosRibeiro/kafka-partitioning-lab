@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLongArray;
 
 /**
- * Mede o drain de cada braço: lê pelo AdminClient o offset de fim de cada partição e o offset commitado do group.
+ * Mede o drain de cada cenário: lê pelo AdminClient o offset de fim de cada partição e o offset commitado do group.
  * Quando o lag total chega a zero depois do start, registra o tempo de drain.
  *
  * <p>Gauges publicados (tag {@code group}):
@@ -82,7 +82,7 @@ class DrainMonitor {
             try {
                 arm.refresh();
             } catch (InterruptedException e) {
-                // Shutdown em andamento: devolve o sinal à thread e encerra a rodada sem esperar pelos outros braços
+                // Shutdown em andamento: devolve o sinal à thread e encerra a rodada sem esperar pelos outros cenários
                 Thread.currentThread().interrupt();
                 return;
             } catch (Exception e) {

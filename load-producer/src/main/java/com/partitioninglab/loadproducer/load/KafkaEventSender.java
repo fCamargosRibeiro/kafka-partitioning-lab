@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Envia pelo template do braço e conta a partição no callback. Não guarda nada por envio: a memória não
+ * Envia pelo template do cenário e conta a partição no callback. Não guarda nada por envio: a memória não
  * cresce com a duração da rodada.
  */
 @Component

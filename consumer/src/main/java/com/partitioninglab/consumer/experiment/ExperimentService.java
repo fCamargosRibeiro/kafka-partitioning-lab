@@ -11,7 +11,7 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.util.List;
 
-/** Liga os listeners de cada braço e marca o início do drain no monitor. */
+/** Liga os listeners de cada cenário e marca o início do drain no monitor. */
 @Service
 @Slf4j
 @RequiredArgsConstructor

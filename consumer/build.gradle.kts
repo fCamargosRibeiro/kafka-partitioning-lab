@@ -4,7 +4,7 @@ plugins {
     id("io.spring.dependency-management")
 }
 
-description = "Consumers dos braços do experimento, com medição de lag e latência"
+description = "Consumers dos cenários do experimento, com medição de lag e latência"
 
 dependencies {
     implementation(project(":event-contract"))

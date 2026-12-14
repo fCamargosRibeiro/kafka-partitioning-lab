@@ -21,7 +21,7 @@ Member rtZwrK--SFOHWSJeoY7CCA with epoch 191 transitioned from JOINING to RECONC
 
 ## A conta que fecha
 
-Protocolo clássico, braço `balanced`:
+Protocolo clássico, cenário `balanced`:
 
 | Rodada | Intervalo desde o fim da rodada anterior | Último join do group após o start | 50 threads, rodada limpa |
 |---|---|---|---|

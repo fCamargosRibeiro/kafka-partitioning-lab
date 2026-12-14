@@ -6,7 +6,7 @@ import org.HdrHistogram.Histogram;
 import java.util.Optional;
 
 /**
- * Acumula as latências de um braço desde o start, sem janela deslizante, para os percentis do status.
+ * Acumula as latências de um cenário desde o start, sem janela deslizante, para os percentis do status.
  * Com 2 dígitos significativos o HdrHistogram erra no máximo 1%; o máximo fica à parte para ser exato.
  * Um único lock cobre histograma e máximo: as threads do listener gravam ao mesmo tempo que o status lê, e o
  * snapshot precisa sair inteiro de um mesmo instante para os percentis ficarem em ordem e abaixo do máximo.

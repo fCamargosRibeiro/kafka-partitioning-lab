@@ -30,15 +30,15 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Gera o comparativo de uma rodada do scripts/run-scenario.sh: {@code comparativo.md} (tabela por braço) e
- * {@code comparativo.gif} (o lag de cada braço ao longo do tempo, animado, com eixos fixos).
+ * Gera o comparativo de uma rodada do scripts/run-scenario.sh: {@code comparativo.md} (tabela por cenário) e
+ * {@code comparativo.gif} (o lag de cada cenário ao longo do tempo, animado, com eixos fixos).
  * <p>
  * Uso: {@code java scripts/Comparativo.java <pasta do resultado>}. Roda como arquivo-fonte, sem dependências:
  * os arquivos são lidos com expressões regulares, no formato que o script grava.
  */
 public class Comparativo {
 
-    // Mesma ordem do ExperimentTopic, que fixa a cor de cada braço
+    // Mesma ordem do ExperimentTopic, que fixa a cor de cada cenário
     static final List<String> ARMS = List.of(
             "round-robin", "by-type-status", "kafka-default", "kafka-default-small-batch");
     static final String NONE = "—";
@@ -154,7 +154,7 @@ public class Comparativo {
         }
     }
 
-    // "porta thread total": a thread é "<braço>-<índice>"
+    // "porta thread total": a thread é "<cenário>-<índice>"
     static Map<String, long[]> parseThreads(List<String> lines) {
         Pattern pattern = Pattern.compile("\\d+ ([a-z-]+)-\\d+ (\\d+)");
         Map<String, long[]> minMax = new HashMap<>();
@@ -189,7 +189,7 @@ public class Comparativo {
         return lag;
     }
 
-    // A resposta do /experiment/status: um array de objetos sem aninhamento, um por braço
+    // A resposta do /experiment/status: um array de objetos sem aninhamento, um por cenário
     static Map<String, ArmStatus> parseStatus(List<String> lines) {
         String file = "status.json";
         Pattern object = Pattern.compile("\\{[^{}]*}");
@@ -260,7 +260,7 @@ public class Comparativo {
                 if (seconds != null) {
                     return integer(seconds) + " s";
                 }
-                // Só o braço que rodou e não zerou estourou o limite; o que não existia na rodada fica sem dado
+                // Só o cenário que rodou e não zerou estourou o limite; o que não existia na rodada fica sem dado
                 boolean ran = run.status().containsKey(arm) || run.lag().containsKey(arm);
                 return run.timeout() && ran ? "> limite" : NONE;
             });
@@ -307,7 +307,7 @@ public class Comparativo {
         }
     }
 
-    /** O lag total de cada braço ao longo da rodada, num GIF animado em que só as linhas crescem. */
+    /** O lag total de cada cenário ao longo da rodada, num GIF animado em que só as linhas crescem. */
     static class LagChart {
 
         static final int WIDTH = 960;
@@ -433,8 +433,8 @@ public class Comparativo {
             g.setColor(TEXT_PRIMARY);
             g.drawString(clock, WIDTH - RIGHT + 20, 34);
 
-            // Legenda numa linha, na ordem fixa dos braços, só com os que têm amostra: numa rodada antiga, de três
-            // braços, o kafka-default-small-batch não aparece, como em series()
+            // Legenda numa linha, na ordem fixa dos cenários, só com os que têm amostra: numa rodada antiga, de três
+            // cenários, o kafka-default-small-batch não aparece, como em series()
             g.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
             int x = LEFT;
             for (String arm : ARMS) {
@@ -533,7 +533,7 @@ public class Comparativo {
                 g.setColor(SERIES.get(label.arm()));
                 g.fill(new java.awt.geom.Ellipse2D.Double(label.x() - 4.5, label.y() - 4.5, 9, 9));
             }
-            // O texto fica na cor do texto; a marquinha ao lado identifica o braço quando as pontas coincidem
+            // O texto fica na cor do texto; a marquinha ao lado identifica o cenário quando as pontas coincidem
             for (int i = 0; i < labels.size(); i++) {
                 Label label = labels.get(i);
                 int x = (int) label.x() + 10;

@@ -54,7 +54,7 @@ invalid_line lag.csv 1 "tempo,braco,lag"
 invalid_line tailSeconds.txt 3 "kafka-default trinta"
 invalid_line status.json 1 '[{"group":"round-robin","latencyP50Ms":"x"}]'
 
-# 4. Braço sem eventos processados: percentis nulos viram "—"
+# 4. Cenário sem eventos processados: percentis nulos viram "—"
 DIR=$(prepare sem-eventos)
 sed -i 's/"latencyP50Ms":17300.0,"latencyP95Ms":52000.0,"latencyP99Ms":58100.0,"latencyMaxMs":60250.0/"latencyP50Ms":null,"latencyP95Ms":null,"latencyP99Ms":null,"latencyMaxMs":null/' "$DIR/status.json"
 if generate "$DIR" && grep -q "^| Latência P50 | 503 ms | 1,5 s | — | 980 ms |$" "$DIR/comparativo.md" \
@@ -62,7 +62,7 @@ if generate "$DIR" && grep -q "^| Latência P50 | 503 ms | 1,5 s | — | 980 ms 
   pass "braço sem eventos mostra — nos percentis"
 else fail "braço sem eventos mostra — nos percentis" "$(cat "$WORK/out.txt"; grep Latência "$DIR/comparativo.md" 2>/dev/null)"; fi
 
-# 5. TIMEOUT: o braço que não zerou o lag aparece como "> limite"
+# 5. TIMEOUT: o cenário que não zerou o lag aparece como "> limite"
 DIR=$(prepare timeout)
 sed -i '/^kafka-default /d' "$DIR/tailSeconds.txt"; echo TIMEOUT >> "$DIR/producer.txt"
 if generate "$DIR" && grep -q "^| Tempo para zerar o lag depois da produção | 2 s | 4 s | > limite | 3 s |$" "$DIR/comparativo.md"; then
@@ -90,7 +90,7 @@ if generate "$DIR" && grep -q "^| Eventos por thread (mín–máx) | 6–6 | 0�
   pass "eventos por thread com separador de milhar"
 else fail "eventos por thread com separador de milhar" "$(cat "$WORK/out.txt"; grep thread "$DIR/comparativo.md" 2>/dev/null)"; fi
 
-# 9. Pasta de uma bateria antiga, com três braços: o braço que falta aparece com "—", e o GIF é gerado
+# 9. Pasta de uma bateria antiga, com três cenários: o cenário que falta aparece com "—", e o GIF é gerado
 DIR=$(prepare tres-bracos)
 for file in producer.txt threads.txt lag.csv tailSeconds.txt; do sed -i '/kafka-default-small-batch/d' "$DIR/$file"; done
 sed -i 's/,{"group":"kafka-default-small-batch"[^}]*}//' "$DIR/status.json"
@@ -101,7 +101,7 @@ if generate "$DIR" && grep -q "^| Partições usadas | 100/100 | 29/100 | 9/100 
   pass "pasta de três braços mostra — no braço que falta"
 else fail "pasta de três braços mostra — no braço que falta" "$(cat "$WORK/out.txt"; cat "$DIR/comparativo.md" 2>/dev/null)"; fi
 
-# 10. Pasta antiga, de três braços, com TIMEOUT: só o braço que rodou e não zerou mostra "> limite"; o que não
+# 10. Pasta antiga, de três cenários, com TIMEOUT: só o cenário que rodou e não zerou mostra "> limite"; o que não
 # existia na rodada continua "—"
 DIR=$(prepare tres-bracos-timeout)
 for file in producer.txt threads.txt lag.csv tailSeconds.txt; do sed -i '/kafka-default-small-batch/d' "$DIR/$file"; done
@@ -111,7 +111,7 @@ if generate "$DIR" && grep -q "^| Tempo para zerar o lag depois da produção | 
   pass "pasta de três braços com TIMEOUT mostra — no braço que falta"
 else fail "pasta de três braços com TIMEOUT mostra — no braço que falta" "$(cat "$WORK/out.txt"; grep zerar "$DIR/comparativo.md" 2>/dev/null)"; fi
 
-# 11. Legenda do GIF só com os braços que rodaram: na pasta de três braços o amarelo do kafka-default-small-batch
+# 11. Legenda do GIF só com os cenários que rodaram: na pasta de três cenários o amarelo do kafka-default-small-batch
 # não aparece em nenhum pixel do primeiro quadro; na pasta completa, aparece. Tolerância para a quantização do GIF
 cat > "$WORK/Amarelo.java" <<'EOF'
 import javax.imageio.ImageIO;

@@ -62,8 +62,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Corretude do fluxo (não é o benchmark): os eventos chegam aos quatro tópicos, a chave tipo+status
  * ocupa no máximo 30 partições, o round-robin (publicado com o {@code RoundRobinPartitioner}, como no load-producer)
  * espalha os eventos por mais partições, o kafka-default-small-batch é publicado com lotes de 1 KB (como no load-producer),
- * os quatro braços drenam com percentis de latência e pico de fila no status,
- * as métricas do dashboard saem separadas por braço, e o evento OPEN chega ao processor de OPEN.
+ * os quatro cenários drenam com percentis de latência e pico de fila no status,
+ * as métricas do dashboard saem separadas por cenário, e o evento OPEN chega ao processor de OPEN.
  * Também confere que toda métrica {@code experiment_*} consultada no dashboard do Grafana existe no scrape do Prometheus.
  * O experimento é ligado e acompanhado pelos endpoints públicos, como no script dos cenários.
  * Precisa de Docker; sem Docker o teste é pulado.
@@ -150,17 +150,17 @@ class PartitioningExperimentIntegrationTest {
         try {
             awaitDrained();
         } catch (ConditionTimeoutException e) {
-            // Diagnóstico da instabilidade com KIP-848: um braço fica em RUNNING com lag que não zera
+            // Diagnóstico da instabilidade com KIP-848: um cenário fica em RUNNING com lag que não zera
             throw new AssertionError(drainDiagnostics(), e);
         }
 
-        // Cada evento OPEN passa uma vez em cada braço, e o processor de OPEN só recebe eventos OPEN
+        // Cada evento OPEN passa uma vez em cada cenário, e o processor de OPEN só recebe eventos OPEN
         int expectedOpenCalls = openEvents * ExperimentTopic.values().length;
         assertThat(openEvents).isPositive();
         verify(openProcessor, times(expectedOpenCalls)).handle(argThat(event -> event.statusType() == StatusType.OPEN));
         verify(openProcessor, times(expectedOpenCalls)).handle(any());
 
-        // particionamento-round-robin R14: as métricas que o dashboard consulta, separadas por braço pela tag group
+        // particionamento-round-robin R14: as métricas que o dashboard consulta, separadas por cenário pela tag group
         for (ExperimentTopic topic : ExperimentTopic.values()) {
             String arm = topic.arm();
             Collection<Counter> processed = meterRegistry.find("experiment.events.processed").tag("group", arm).counters();
@@ -196,7 +196,7 @@ class PartitioningExperimentIntegrationTest {
                         .andExpect(jsonPath("$[*].maxPartitionLagPeak", everyItem(greaterThan(0)))));
     }
 
-    // O status completo e, por braço, as partições com lag e os processados por partição
+    // O status completo e, por cenário, as partições com lag e os processados por partição
     private String drainDiagnostics() {
         StringBuilder out = new StringBuilder("Os braços não drenaram em 60 s.\n");
         try {

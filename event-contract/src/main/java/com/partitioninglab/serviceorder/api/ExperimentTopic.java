@@ -5,7 +5,7 @@ import java.util.Optional;
 import java.util.function.Function;
 
 /**
- * Os quatro braços do experimento: tópicos idênticos (mesmo número de partições, mesma configuração de tópico)
+ * Os quatro cenários do experimento: tópicos idênticos (mesmo número de partições, mesma configuração de tópico)
  * que só diferem no producer: no particionador ou, no kafka-default-small-batch, no tamanho do lote.
  */
 public enum ExperimentTopic {
@@ -40,7 +40,7 @@ public enum ExperimentTopic {
         return topicName;
     }
 
-    /** Nome curto do braço: id do listener e tag {@code group} das métricas. */
+    /** Nome curto do cenário: id do listener e tag {@code group} das métricas. */
     public String arm() {
         return arm;
     }
@@ -49,12 +49,12 @@ public enum ExperimentTopic {
         return strategy;
     }
 
-    /** Chave do registro; nula nos braços sem chave, para o particionador decidir sozinho. */
+    /** Chave do registro; nula nos cenários sem chave, para o particionador decidir sozinho. */
     public String key(ServiceOrderEvent event) {
         return keyFunction.apply(event);
     }
 
-    /** Braço pelo nome curto, ou vazio se ninguém tiver esse nome. */
+    /** Cenário pelo nome curto, ou vazio se ninguém tiver esse nome. */
     public static Optional<ExperimentTopic> findByArm(String arm) {
         return Arrays.stream(values())
                 .filter(topic -> topic.arm.equals(arm))

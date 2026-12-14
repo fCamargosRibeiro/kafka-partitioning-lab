@@ -1,6 +1,6 @@
 # Funções puras do run-scenario.sh, separadas para o scenario-functions-test.sh testar sem broker nem consumer.
 
-# Os braços da rodada, num lugar só: a quantidade de braços, de partições esperadas e os groups saem daqui
+# Os cenários da rodada, num lugar só: a quantidade de cenários, de partições esperadas e os groups saem daqui
 ARMS="round-robin by-type-status kafka-default kafka-default-small-batch"
 arm_count() { set -- $ARMS; echo $#; }
 # Argumentos do kafka-consumer-groups --describe para todos os groups do experimento
@@ -19,14 +19,14 @@ to_seconds() {
   esac
 }
 
-# Um braço terminou a cauda quando o lag zerou e tudo o que foi publicado foi processado. O processed só cresce
+# Um cenário terminou a cauda quando o lag zerou e tudo o que foi publicado foi processado. O processed só cresce
 # e conta as reentregas (at-least-once, ack por lote): depois de um rebalance, ele passa do totalEvents
 arm_finished() {
   local lag=$1 events=$2 processed=$3
   [ "$lag" -eq 0 ] && [ "$processed" -ge "$events" ]
 }
 
-# Lê o JSON do /experiment/status na entrada e escreve "braço totalLag totalEvents maxPartitionLag processed" por braço.
+# Lê o JSON do /experiment/status na entrada e escreve "cenário totalLag totalEvents maxPartitionLag processed" por cenário.
 # Uma linha fora do formato é descartada, e não repassada crua para as comparações numéricas
 parse_arm_status() {
   tr '{' '\n' | grep '"group"' \
@@ -44,7 +44,7 @@ count_members() {
   printf '%s\n' "$out" | grep -cE "^$1 " || true
 }
 
-# Grava em $1, a cada $3 s, uma linha "segundos,braço,totalLag,maxPartitionLag" por braço, contando de $2 (R22).
+# Grava em $1, a cada $3 s, uma linha "segundos,cenário,totalLag,maxPartitionLag" por cenário, contando de $2 (R22).
 # A linha é montada antes e gravada pelo próprio laço: com o laço morto, um curl ainda em andamento não grava depois
 lag_sampler() {
   local file=$1 t0=$2 interval=$3 now lines
@@ -66,9 +66,9 @@ stop_sampler() {
 consumer_status() { curl -sf -m 5 localhost:8080/experiment/status; }
 consumer_alive() { curl -sf -m 5 localhost:8080/actuator/health >/dev/null; }
 
-# Etapa 6: espera cada braço zerar o lag com tudo processado, até $3 s depois do fim da produção ($2, epoch).
-# Preenche TAIL (braço -> segundos, declarado com declare -A por quem chama) e LAST_STATUS, o último status lido.
-# Um braço que não terminou deixa TIMEOUT em $1 (producer.txt), também quando o consumer para de responder:
+# Etapa 6: espera cada cenário zerar o lag com tudo processado, até $3 s depois do fim da produção ($2, epoch).
+# Preenche TAIL (cenário -> segundos, declarado com declare -A por quem chama) e LAST_STATUS, o último status lido.
+# Um cenário que não terminou deixa TIMEOUT em $1 (producer.txt), também quando o consumer para de responder:
 # sem a marca, a rodada cortada pareceria completa. $4 é o log do consumer, citado na mensagem
 wait_tail() {
   local producer_txt=$1 end=$2 limit=$3 app_log=$4 elapsed status arm lag events processed
@@ -107,16 +107,16 @@ preload_seconds() {
   echo $(( events / rate ))
 }
 
-# O JSON do /experiment/status, lido na entrada, tem todos os braços da lista em DRAINED
+# O JSON do /experiment/status, lido na entrada, tem todos os cenários da lista em DRAINED
 all_drained() {
   local drained
   drained=$(grep -o '"state":"DRAINED"' | grep -c .)
   [ "$drained" -eq "$(arm_count)" ]
 }
 
-# Modo drain: espera todos os braços em DRAINED, até $3 s depois do start ($2, epoch). Com $4 (segundos), chama
+# Modo drain: espera todos os cenários em DRAINED, até $3 s depois do start ($2, epoch). Com $4 (segundos), chama
 # start_second_instance uma vez quando o tempo do start passa de $4 (rebalance). Preenche LAST_STATUS.
-# Um braço sem drain no limite, ou o consumer fora do ar, deixa TIMEOUT em $1 (producer.txt); $5 é o log do consumer
+# Um cenário sem drain no limite, ou o consumer fora do ar, deixa TIMEOUT em $1 (producer.txt); $5 é o log do consumer
 wait_drain() {
   local producer_txt=$1 start=$2 limit=$3 delay=$4 app_log=$5 elapsed status second=""
   while true; do

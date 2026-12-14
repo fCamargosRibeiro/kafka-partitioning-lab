@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Roda uma rodada do experimento de particionamento com os braços do ARMS (scenario-functions.sh)
+# Roda uma rodada do experimento de particionamento com os cenários do ARMS (scenario-functions.sh)
 # e grava o resultado em docs/results (e os logs em docs/logs). Dois modos:
 #
 # Contínuo (padrão): produção a taxa fixa com o consumer já ligado; mede latência, fila e cauda.
 #   [RATE=100] [DURATION=10m] [PROCESSING_COST=500ms] [GROUP_PROTOCOL=classic|consumer] [BATTERY=nome] \
 #     scripts/run-scenario.sh <threads> <uniform|skewed>
 #
-# Drain: pré-carga com o consumer parado; o start mede quanto cada braço leva para zerar o lag.
+# Drain: pré-carga com o consumer parado; o start mede quanto cada cenário leva para zerar o lag.
 #   MODE=drain [EVENTS=100000] [PRELOAD_RATE=2000] [PROCESSING_COST=5ms] [GROUP_PROTOCOL=classic|consumer] [BATTERY=nome] \
 #     scripts/run-scenario.sh <threads> <uniform|skewed> [segundos_para_2a_instancia]
 #
 # RATE: eventos por segundo em cada tópico. DURATION: tempo de produção (s, m ou h, por exemplo 30s ou 10m).
 # EVENTS e PRELOAD_RATE: eventos por tópico e taxa da pré-carga; EVENTS precisa ser múltiplo de PRELOAD_RATE.
-# <threads>: concorrência de cada braço. O terceiro argumento (só no drain) liga uma segunda instância na 8081
+# <threads>: concorrência de cada cenário. O terceiro argumento (só no drain) liga uma segunda instância na 8081
 # tantos segundos depois do start, para medir o rebalance.
 # Para medir o KIP-848 com o heartbeat padrão do Kafka, suba o broker com KIP848_HEARTBEAT_MS=5000.
 #
@@ -78,7 +78,7 @@ rm -f "$RESULTS/lag.csv" "$RESULTS/tailSeconds.txt"
 cd "$ROOT"
 export PROCESSING_COST=${PROCESSING_COST:-$DEFAULT_COST} CONCURRENCY=$THREADS \
        GROUP_PROTOCOL=$PROTO SHUTDOWN_ENDPOINT=unrestricted MSYS_NO_PATHCONV=1
-# Sempre: um jar antigo ainda teria os braços de outra versão
+# Sempre: um jar antigo ainda teria os cenários de outra versão
 ./gradlew -q :consumer:bootJar :load-producer:bootJar || exit 1
 
 # Espera a app responder (até 90 s); se ela não subir, aborta mostrando o fim do log
@@ -91,7 +91,7 @@ kafka_groups() {
   docker compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 "$@"
 }
 
-# Membros ativos nos groups dos braços. Uma rodada só começa com os groups vazios: consumers de um processo morto
+# Membros ativos nos groups dos cenários. Uma rodada só começa com os groups vazios: consumers de um processo morto
 # à força ficam no group até o session timeout (45 s) e distorcem a medição. Sai com 1 se o Kafka não respondeu
 members() {
   local total=0 n
@@ -103,14 +103,14 @@ members() {
   echo $total
 }
 
-# Partições com dono nos groups dos braços, uma linha "group partição consumidor" por partição atribuída
+# Partições com dono nos groups dos cenários, uma linha "group partição consumidor" por partição atribuída
 assignment() {
   # group_args sem aspas: cada --group e cada nome viram um argumento
   kafka_groups --describe $(group_args) 2>/dev/null \
     | awk '$1 ~ /^partitioning-lab\./ && $7 != "-" && $7 != "" {print $1, $3, $7}' | sort
 }
 
-# Uma linha "braço totalLag totalEvents maxPartitionLag processed" por braço, lida do /experiment/status.
+# Uma linha "cenário totalLag totalEvents maxPartitionLag processed" por cenário, lida do /experiment/status.
 # Todo curl ao consumer tem -m (5 s; 60 s no start, que sobe os 400 listeners em ~9 s): um consumer que aceita a conexão e não responde travaria a espera para sempre
 arm_status() {
   curl -s -m 5 localhost:8080/experiment/status | parse_arm_status
@@ -143,7 +143,7 @@ for i in $(seq 1 60); do
 done
 echo "membros nos groups antes da rodada: $MEMBERS" > "$RESULTS/producer.txt"
 
-# Segunda instância (rebalance no drain): sobe na 8081 com a mesma concorrência e liga todos os braços nela
+# Segunda instância (rebalance no drain): sobe na 8081 com a mesma concorrência e liga todos os cenários nela
 start_second_instance() {
   SERVER_PORT=8081 java -jar "$JAR" > "$LOGS/app2.log" 2>&1 &
   APP2_PID=$!
@@ -170,18 +170,18 @@ if [ "$MODE" = drain ]; then
   echo "pré-carga: $EVENTS eventos por tópico a $PRELOAD_RATE/s" >> "$RESULTS/producer.txt"
   grep -E "partições usadas" "$LOGS/producer.log" | sed -E 's/^.*(service-orders\.)/\1/' >> "$RESULTS/producer.txt"
 
-  # 3. Consumer parado e start de todos os braços: o instante zero do drain
+  # 3. Consumer parado e start de todos os cenários: o instante zero do drain
   java -jar "$JAR" > "$LOGS/app1.log" 2>&1 &
   APP_PID=$!
   wait_health 8080 "$LOGS/app1.log"
   DRAIN_START=$(date +%s)
   curl -sf -m 60 -X POST "localhost:8080/experiment/start?group=all" >/dev/null || { echo "o start com group=all falhou"; exit 1; }
 
-  # 4. Espera os braços drenarem, com a segunda instância no instante pedido; até 30 min
+  # 4. Espera os cenários drenarem, com a segunda instância no instante pedido; até 30 min
   LAST_STATUS=""; CONSUMER_DOWN=""; APP2_PID=""
   wait_drain "$RESULTS/producer.txt" "$DRAIN_START" "$DRAIN_LIMIT" "$REBALANCE" "$LOGS/app1.log"
 
-  # Resultado: status de cada braço e mensagens processadas por thread nas instâncias que rodaram
+  # Resultado: status de cada cenário e mensagens processadas por thread nas instâncias que rodaram
   if [ -n "$CONSUMER_DOWN" ]; then
     printf '%s' "$LAST_STATUS" > "$RESULTS/status.json"
   else
@@ -203,7 +203,7 @@ fi
 java -jar "$PRODUCER_JAR" --duration=0s > "$LOGS/producer-reset.log" 2>&1 \
   || { echo "falha ao recriar os tópicos; fim do log:"; tail -20 "$LOGS/producer-reset.log"; exit 1; }
 
-# 3. Consumer parado e start de todos os braços
+# 3. Consumer parado e start de todos os cenários
 java -jar "$JAR" > "$LOGS/app1.log" 2>&1 &
 APP_PID=$!
 wait_health 8080 "$LOGS/app1.log"
@@ -211,7 +211,7 @@ START_AT=$(date +%s)
 curl -sf -m 60 -X POST "localhost:8080/experiment/start?group=all" >/dev/null || { echo "o start com group=all falhou"; exit 1; }
 echo "start de todos os braços em $(( $(date +%s) - START_AT ))s"
 
-# 4. Atribuição estável: as 100 partições de cada braço com dono e sem mudança por 10 s
+# 4. Atribuição estável: as 100 partições de cada cenário com dono e sem mudança por 10 s
 EXPECTED=$(( $(arm_count) * 100 )); LAST=""; SINCE=$(date +%s); ASSIGN_START=$SINCE
 while true; do
   CURRENT=$(assignment)
@@ -247,15 +247,15 @@ echo "fim da produção em $(( PRODUCER_END - T0 ))s" >> "$RESULTS/producer.txt"
 grep -E "partições usadas" "$LOGS/producer.log" | sed -E 's/^.*(service-orders\.)/\1/' >> "$RESULTS/producer.txt"
 [ "$PRODUCER_EXIT" -eq 0 ] || echo "producer terminou com erro (código $PRODUCER_EXIT); ver $LOGS/producer.log" >> "$RESULTS/producer.txt"
 
-# 6. Cauda: espera cada braço zerar o lag com tudo processado, até DURATION + 30 min; 7. tempo de cauda por braço
+# 6. Cauda: espera cada cenário zerar o lag com tudo processado, até DURATION + 30 min; 7. tempo de cauda por cenário
 # Contador à parte (DONE, no wait_tail): com set -u, ${#TAIL[@]} falha enquanto o array está vazio
 declare -A TAIL; LAST_STATUS=""; CONSUMER_DOWN=""
 wait_tail "$RESULTS/producer.txt" "$PRODUCER_END" "$TAIL_LIMIT" "$LOGS/app1.log"
 stop_sampler
-# Um braço que não zerou dentro do limite fica fora do arquivo, e o TIMEOUT fica no producer.txt
+# Um cenário que não zerou dentro do limite fica fora do arquivo, e o TIMEOUT fica no producer.txt
 for arm in $ARMS; do [ -n "${TAIL[$arm]:-}" ] && echo "$arm ${TAIL[$arm]}"; done > "$RESULTS/tailSeconds.txt"
 
-# Resultado: status de cada braço e mensagens processadas por thread (instância, thread, total).
+# Resultado: status de cada cenário e mensagens processadas por thread (instância, thread, total).
 # Com o consumer fora do ar, o status.json fica com o último status lido na cauda, e não com uma resposta vazia
 if [ -n "$CONSUMER_DOWN" ]; then
   printf '%s' "$LAST_STATUS" > "$RESULTS/status.json"

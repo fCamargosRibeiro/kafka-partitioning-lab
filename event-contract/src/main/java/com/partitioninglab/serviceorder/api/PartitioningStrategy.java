@@ -1,6 +1,6 @@
 package com.partitioninglab.serviceorder.api;
 
-/** Como o producer escolhe a partição de cada braço. Não depende do cliente Kafka: cada producer traduz para a sua configuração. */
+/** Como o producer escolhe a partição de cada cenário. Não depende do cliente Kafka: cada producer traduz para a sua configuração. */
 public enum PartitioningStrategy {
 
     /** Chave preenchida; o particionador padrão faz o hash da chave. */

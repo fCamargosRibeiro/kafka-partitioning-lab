@@ -47,7 +47,7 @@ check "broker inacessível é erro, e não 0 membros" "erro" \
   "$(members_of partitioning-lab.x "[2026-12-13 15:25:10,420] WARN [AdminClient clientId=adminclient-1] Connection to node -1 (localhost/127.0.0.1:9999) could not be established.")"
 check "saída vazia (docker fora do ar) é erro" "erro" "$(members_of partitioning-lab.x "")"
 
-# Lista de braços: um lugar só, de onde saem as contagens e os groups do script (R9)
+# Lista de cenários: um lugar só, de onde saem as contagens e os groups do script (R9)
 check "a lista tem os quatro braços" "round-robin by-type-status kafka-default kafka-default-small-batch" "$ARMS"
 check "a quantidade de braços sai da lista" "4" "$(arm_count)"
 check "os groups do --describe saem da lista" \
@@ -66,7 +66,7 @@ sleep 1.5
 check "amostra em andamento não entra no lag.csv depois do stop" "0" "$(cat "$WORK/lag.csv" 2>/dev/null | grep -c .)"
 check "stop_sampler esquece o PID" "" "${SAMPLER_PID:-}"
 
-# wait_tail: espera cada braço terminar, e grava TIMEOUT quando a rodada é cortada
+# wait_tail: espera cada cenário terminar, e grava TIMEOUT quando a rodada é cortada
 THREE_DONE='{"group":"round-robin","totalLag":0,"totalEvents":10,"maxPartitionLag":0,"processed":10},{"group":"by-type-status","totalLag":0,"totalEvents":10,"maxPartitionLag":0,"processed":10},{"group":"kafka-default","totalLag":0,"totalEvents":10,"maxPartitionLag":0,"processed":11}'
 FINISHED="[$THREE_DONE,{\"group\":\"kafka-default-small-batch\",\"totalLag\":0,\"totalEvents\":10,\"maxPartitionLag\":0,\"processed\":10}]"
 LAGGING="[$THREE_DONE,{\"group\":\"kafka-default-small-batch\",\"totalLag\":4,\"totalEvents\":10,\"maxPartitionLag\":2,\"processed\":6}]"
@@ -78,7 +78,7 @@ check "os quatro braços terminados entram no TAIL" "4" "${#TAIL[@]}"
 check "rodada completa não grava TIMEOUT" "0" "$(grep -c '^TIMEOUT$' "$WORK/producer.txt")"
 check "o último status lido fica guardado" "$FINISHED" "$LAST_STATUS"
 
-# Três braços prontos não encerram a cauda: o quarto ainda tem lag e estoura o limite (0 s)
+# Três cenários prontos não encerram a cauda: o quarto ainda tem lag e estoura o limite (0 s)
 consumer_status() { printf '%s' "$LAGGING"; }
 : > "$WORK/producer.txt"; declare -A TAIL=(); CONSUMER_DOWN=""; LAST_STATUS=""
 wait_tail "$WORK/producer.txt" "$(date +%s)" 0 app1.log > /dev/null
@@ -100,7 +100,7 @@ check "100000 a 3000/s não divide exato"     "recusada" "$(preload_of 100000 30
 check "taxa zero é recusada"                 "recusada" "$(preload_of 100000 0)"
 check "eventos não numéricos são recusados"  "recusada" "$(preload_of muitos 2000)"
 
-# all_drained: todos os braços da lista em DRAINED
+# all_drained: todos os cenários da lista em DRAINED
 DRAINED_ALL='[{"group":"round-robin","state":"DRAINED"},{"group":"by-type-status","state":"DRAINED"},{"group":"kafka-default","state":"DRAINED"},{"group":"kafka-default-small-batch","state":"DRAINED"}]'
 ONE_RUNNING='[{"group":"round-robin","state":"DRAINED"},{"group":"by-type-status","state":"RUNNING"},{"group":"kafka-default","state":"DRAINED"},{"group":"kafka-default-small-batch","state":"DRAINED"}]'
 drained() { printf '%s' "$1" | all_drained && echo sim || echo não; }
@@ -119,7 +119,7 @@ check "drain completo não grava TIMEOUT" "0" "$(grep -c '^TIMEOUT$' "$WORK/prod
 check "drain completo guarda o último status" "$DRAINED_ALL" "$LAST_STATUS"
 check "sem rebalance a segunda instância não sobe" "0" "$SECOND_STARTS"
 
-# Duas leituras com um braço RUNNING antes do drain; a contagem passa por arquivo porque o $(...) roda num subshell
+# Duas leituras com um cenário RUNNING antes do drain; a contagem passa por arquivo porque o $(...) roda num subshell
 echo 0 > "$WORK/reads"
 consumer_status() { local n; n=$(( $(cat "$WORK/reads") + 1 )); echo "$n" > "$WORK/reads"
   if [ "$n" -le 2 ]; then printf '%s' "$ONE_RUNNING"; else printf '%s' "$DRAINED_ALL"; fi; }

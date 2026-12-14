@@ -31,7 +31,7 @@ class PartitionHistogram {
     /**
      * Resumo de uma linha. O "fator" é a partição mais cheia dividida pela média em todas as partições:
      * 1,0 é distribuição perfeita. Com N threads, o drain termina quando acaba a thread mais carregada,
-     * então esse fator dá uma ideia de quanto o braço vai demorar a mais.
+     * então esse fator dá uma ideia de quanto o cenário vai demorar a mais.
      */
     String summary() {
         long[] values = snapshot();

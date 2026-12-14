@@ -42,7 +42,7 @@ class ExperimentController {
         return ResponseEntity.ok(service.start(topics.get()));
     }
 
-    /** Lag, partições vazias, estabilização do group e tempo de drain de cada braço. */
+    /** Lag, partições vazias, estabilização do group e tempo de drain de cada cenário. */
     @GetMapping("/status")
     public List<ArmStatusResponse> status() {
         return service.status();

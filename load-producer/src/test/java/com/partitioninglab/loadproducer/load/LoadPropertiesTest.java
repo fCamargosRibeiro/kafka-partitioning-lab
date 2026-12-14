@@ -56,7 +56,7 @@ class LoadPropertiesTest {
         assertThat(properties.duration()).isZero();
     }
 
-    // lotes-menores-e-readme-ingles R4: o --target aceita o braço novo, e o all inclui os quatro
+    // lotes-menores-e-readme-ingles R4: o --target aceita o cenário novo, e o all inclui os quatro
     @Test
     void givenSmallBatchTarget_whenResolvingTopics_thenReturnsOnlyThatArm() {
         // Given

@@ -69,7 +69,7 @@ class ArmTemplatesTest {
                 .doesNotContainKey(ProducerConfig.PARTITIONER_CLASS_CONFIG);
     }
 
-    // R21: o lote menor vale só para o braço novo
+    // R21: o lote menor vale só para o cenário novo
     @Test
     void givenOtherArms_whenGettingTemplate_thenKeepDefaultBatchSize() {
         // Given / When / Then

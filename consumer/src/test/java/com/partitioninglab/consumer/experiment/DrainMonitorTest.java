@@ -430,7 +430,7 @@ class DrainMonitorTest {
     // O construtor de ListConsumerGroupOffsetsResult não é público: o mock responde os commits do group e o padrão no resto
     private ListConsumerGroupOffsetsResult committed(String groupId) {
         Runnable hook = whileReadingCommits;
-        whileReadingCommits = () -> { }; // só na primeira leitura: os outros braços não podem refazer o start
+        whileReadingCommits = () -> { }; // só na primeira leitura: os outros cenários não podem refazer o start
         hook.run();
         Map<TopicPartition, OffsetAndMetadata> offsets = committedOffsets.getOrDefault(groupId, Map.of());
         return mock(ListConsumerGroupOffsetsResult.class, invocation -> invocation.getMethod().getName().equals("partitionsToOffsetAndMetadata")

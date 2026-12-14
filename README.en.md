@@ -8,7 +8,7 @@ The hypothesis came from a real case in a Pix (Brazilian instant payments) syste
 
 The domain is a service-order service. Each event has an id, a type (5 values) and a status (6 values). Four identical topics, each with 100 partitions and its own consumer group, receive **the same events, at the same instant**. Only the way the partition is chosen changes:
 
-| Arm | How the producer sends | What it shows |
+| Scenario | How the producer sends | What it shows |
 |---|---|---|
 | `round-robin` | no key, with the `RoundRobinPartitioner` | one message per partition, in rotation: the shortest possible queue |
 | `kafka-default` | no key and no partitioner configured (uniform sticky, KIP-794) | what happens when nobody thinks about partitioning: the sticky partitioner stays on one partition until a batch closes, and messages arrive in bursts on the same partition |
@@ -19,14 +19,14 @@ The load is continuous: the producer publishes at a fixed rate (`RATE`, default 
 
 Two conditions make the effect show up:
 
-- **One thread per partition.** Each arm runs with `CONCURRENCY=100`, as in the Pix system, which had many pods. With 10 threads for 100 partitions, each thread merges the queues of 10 partitions and the effect disappears into the average.
-- **Load below capacity.** At 500 ms per message, each thread processes 2 messages/s, and an arm with 100 threads processes up to 200/s. A rate of 100/s uses 50% of the capacity. At this load, only the distribution explains a long queue. `by-type-status`, with 29 partitions, processes at most 58/s, and its lag grows during the whole run.
+- **One thread per partition.** Each scenario runs with `CONCURRENCY=100`, as in the Pix system, which had many pods. With 10 threads for 100 partitions, each thread merges the queues of 10 partitions and the effect disappears into the average.
+- **Load below capacity.** At 500 ms per message, each thread processes 2 messages/s, and a scenario with 100 threads processes up to 200/s. A rate of 100/s uses 50% of the capacity. At this load, only the distribution explains a long queue. `by-type-status`, with 29 partitions, processes at most 58/s, and its lag grows during the whole run.
 
-The experiment started inside the [order-service](https://github.com/fCamargosRibeiro/order-service) project (PR #1), comparing an arm with a high-cardinality key (`balanced`) and `by-type-status` in a drain with preloaded topics. That battery is in [Previous battery](#previous-battery-drain-with-preload-balanced-x-by-type-status), with the results kept in `docs/results/`.
+The experiment started inside the [order-service](https://github.com/fCamargosRibeiro/order-service) project (PR #1), comparing a scenario with a high-cardinality key (`balanced`) and `by-type-status` in a drain with preloaded topics. That battery is in [Previous battery](#previous-battery-drain-with-preload-balanced-x-by-type-status), with the results kept in `docs/results/`.
 
 ## Result: continuous production
 
-One 10-minute run at 100 events/s per topic (60 thousand events in each), 100 threads per arm, 500 ms per message, uniform distribution and the classic protocol. The files are in [`docs/results/continuo-quatro-bracos/100-uniform/`](docs/results/continuo-quatro-bracos/100-uniform/).
+One 10-minute run at 100 events/s per topic (60 thousand events in each), 100 threads per scenario, 500 ms per message, uniform distribution and the classic protocol. The files are in [`docs/results/continuo-quatro-bracos/100-uniform/`](docs/results/continuo-quatro-bracos/100-uniform/).
 
 | | round-robin | by-type-status | kafka-default | kafka-default-small-batch |
 |---|---|---|---|---|
@@ -40,30 +40,30 @@ One 10-minute run at 100 events/s per topic (60 thousand events in each), 100 th
 | Max latency | 678 ms | 1,438.5 s | 179.8 s | 22.4 s |
 | Time to clear the lag after production | 1 s | 1,439 s | 133 s | 9 s |
 
-![Total lag per arm over the run](docs/results/continuo-quatro-bracos/100-uniform/comparativo.gif)
+![Total lag per scenario over the run](docs/results/continuo-quatro-bracos/100-uniform/comparativo.gif)
 
-The chart labels are in Portuguese: "Lag total por braço" is total lag per arm, "fim da produção" marks the end of production, and the x axis is the time since production started.
+The chart labels are in Portuguese: "Lag total por braço" is total lag per scenario, "fim da produção" marks the end of production, and the x axis is the time since production started.
 
 **The hypothesis held.** With the same events, the same rate and the same consumer:
 
 - **`round-robin`: no queue.** Each partition received exactly 600 events, and the longest queue on one partition was 1 message. Latency is the processing cost itself: P99 of 509 ms for a 500 ms cost. The lag cleared 1 s after production ended.
-- **`kafka-default`: bursty queues, even using all 100 partitions.** The sticky partitioner sends a whole batch (16 KB, ~100 events) to the same partition. The fullest partition received 1,262 events in 600 s, more than the 1,200 a thread processes in that time. In the bursts, one partition reached 444 queued messages, and the arm's lag stayed around 5 thousand during the run. P50 is already 30 s, and P99 128 s, **about 250 times round-robin's**.
-- **`kafka-default-small-batch`: the same sticky partitioner, with smaller bursts.** With `batch.size=1024`, a batch closes at ~7 events and the sticky partitioner switches partition 14 times sooner. The distribution got close to uniform: 490 to 705 events per partition, factor 1.18. The longest queue fell from 444 to 65 messages, the arm's lag stayed around 400, and P99 fell from 128 s to 9.7 s. That is still 19 times round-robin's: even small bursts build a queue on a partition served by a single thread.
-- **`by-type-status`: the parallelism ceiling turns into backlog.** With 29 partitions in use, the arm processes at most 58 of 100 events/s, and the lag grew for the whole run, up to ~27 thousand messages. The partition with two keys received 4,073 events, or 2,036 s of work for a single thread. Once the other partitions empty, only that one holds the lag, which is the long tail of the chart after 17 min. The lag took 24 min to clear after production ended.
+- **`kafka-default`: bursty queues, even using all 100 partitions.** The sticky partitioner sends a whole batch (16 KB, ~100 events) to the same partition. The fullest partition received 1,262 events in 600 s, more than the 1,200 a thread processes in that time. In the bursts, one partition reached 444 queued messages, and the scenario's lag stayed around 5 thousand during the run. P50 is already 30 s, and P99 128 s, **about 250 times round-robin's**.
+- **`kafka-default-small-batch`: the same sticky partitioner, with smaller bursts.** With `batch.size=1024`, a batch closes at ~7 events and the sticky partitioner switches partition 14 times sooner. The distribution got close to uniform: 490 to 705 events per partition, factor 1.18. The longest queue fell from 444 to 65 messages, the scenario's lag stayed around 400, and P99 fell from 128 s to 9.7 s. That is still 19 times round-robin's: even small bursts build a queue on a partition served by a single thread.
+- **`by-type-status`: the parallelism ceiling turns into backlog.** With 29 partitions in use, the scenario processes at most 58 of 100 events/s, and the lag grew for the whole run, up to ~27 thousand messages. The partition with two keys received 4,073 events, or 2,036 s of work for a single thread. Once the other partitions empty, only that one holds the lag, which is the long tail of the chart after 17 min. The lag took 24 min to clear after production ended.
 
-The max/mean factor explains the order of the four arms: 1.00 for round-robin, 1.18 for kafka-default-small-batch, 2.10 for kafka-default and 6.79 for by-type-status. With one thread per partition, tail latency is set by the fullest partition, not by the average.
+The max/mean factor explains the order of the four scenarios: 1.00 for round-robin, 1.18 for kafka-default-small-batch, 2.10 for kafka-default and 6.79 for by-type-status. With one thread per partition, tail latency is set by the fullest partition, not by the average.
 
-In this experiment, the smaller batch costs no extra requests to the broker. With `linger.ms=5` and one event every 10 ms per topic, each batch already leaves with a single event, and `batch.size` only changes when the sticky partitioner switches partition. In a higher flow, where batches fill up before `linger.ms`, a smaller `batch.size` sends more requests, and that trade-off needs to be measured. The sticky distribution also depends on the rate: in a short run at 20 events/s, `kafka-default` used only 9 of the 100 partitions (factor 12.67), because each batch takes longer to close. The numbers come from one run on a single machine and are meant for comparing arms, not as an absolute benchmark.
+In this experiment, the smaller batch costs no extra requests to the broker. With `linger.ms=5` and one event every 10 ms per topic, each batch already leaves with a single event, and `batch.size` only changes when the sticky partitioner switches partition. In a higher flow, where batches fill up before `linger.ms`, a smaller `batch.size` sends more requests, and that trade-off needs to be measured. The sticky distribution also depends on the rate: in a short run at 20 events/s, `kafka-default` used only 9 of the 100 partitions (factor 12.67), because each batch takes longer to close. The numbers come from one run on a single machine and are meant for comparing scenarios, not as an absolute benchmark.
 
-### Three-arm run
+### Three-scenario run
 
-The first continuous run, before `kafka-default-small-batch`, had the same parameters and the first three arms, and the four-arm run repeated its numbers. The files are in [`docs/results/round-robin-continuo/100-uniform/`](docs/results/round-robin-continuo/100-uniform/).
+The first continuous run, before `kafka-default-small-batch`, had the same parameters and the first three scenarios, and the four-scenario run repeated its numbers. The files are in [`docs/results/round-robin-continuo/100-uniform/`](docs/results/round-robin-continuo/100-uniform/).
 
 ## Result: drain with preload
 
-The same question in a different scenario: instead of a queue that builds up over time, a ready-made backlog. The producer publishes 100 thousand events to each topic with the consumer stopped (2,000 events/s for 50 s), and start measures how long each arm takes to clear the lag. Each message costs 5 ms. These are the scenarios of the [previous battery](#previous-battery-drain-with-preload-balanced-x-by-type-status), now with the four arms: 15 runs, one per scenario, on a single machine. The files are in `docs/results/drain-quatro-bracos-classic/`, `drain-quatro-bracos-kip848-heartbeat-1s/` and `drain-quatro-bracos-kip848-heartbeat-5s/`.
+The same question in a different setting: instead of a queue that builds up over time, a ready-made backlog. The producer publishes 100 thousand events to each topic with the consumer stopped (2,000 events/s for 50 s), and start measures how long each scenario takes to clear the lag. Each message costs 5 ms. These are the configurations of the [previous battery](#previous-battery-drain-with-preload-balanced-x-by-type-status), now with the four scenarios: 15 runs, one per configuration, on a single machine. The files are in `docs/results/drain-quatro-bracos-classic/`, `drain-quatro-bracos-kip848-heartbeat-1s/` and `drain-quatro-bracos-kip848-heartbeat-5s/`.
 
-In a drain, each arm's floor is the busiest thread × 5 ms: a thread processes at most 200 messages/s. Settle goes from start to the last change of partition assignment (`assignmentSettledSeconds`).
+In a drain, each scenario's floor is the busiest thread × 5 ms: a thread processes at most 200 messages/s. Settle goes from start to the last change of partition assignment (`assignmentSettledSeconds`).
 
 **1. Classic protocol** (`CooperativeStickyAssignor`). Drain in seconds, with the settle time in parentheses:
 
@@ -106,13 +106,13 @@ Settle in seconds, heartbeat 5 s → 1 s:
 | 50 | uniform | 12.8 → 6.4 | 13.8 → 7.3 | 9.6 → 6.5 | 16.2 → 4.9 |
 | 50 | skewed | 15.5 → 4.8 | 17.6 → 6.6 | 13.1 → 6.7 | 15.3 → 8.7 |
 
-Messages on the busiest `by-type-status` thread, heartbeat 5 s / 1 s: 20,022 / 13,382 (10 threads, uniform), 22,778 / 26,906 (10, skewed), 6,731 / 10,101 (50, uniform) and 23,853 / 16,017 (50, skewed). In the other three arms, the busiest thread stayed close to classic.
+Messages on the busiest `by-type-status` thread, heartbeat 5 s / 1 s: 20,022 / 13,382 (10 threads, uniform), 22,778 / 26,906 (10, skewed), 6,731 / 10,101 (50, uniform) and 23,853 / 16,017 (50, skewed). In the other three scenarios, the busiest thread stayed close to classic.
 
-The pattern of the previous battery repeats with the four arms. The assignment advances with each heartbeat: with 5 s, the groups took ~6–18 s to settle; with 1 s, ~3–9 s. That time goes straight into the drain of the well-distributed arms: with 50 threads, round-robin dropped from ~28 s to 16.8 s and stays above classic's ~12 s, which settles in ~1 s. In `by-type-status`, the outcome depends on the luck of the broker's assignor, which does not know the partitions' load: with a 1 s heartbeat and 10 threads skewed, it put 26,906 messages on one thread, and the drain took 145.5 s, worse than with 5 s.
+The pattern of the previous battery repeats with the four scenarios. The assignment advances with each heartbeat: with 5 s, the groups took ~6–18 s to settle; with 1 s, ~3–9 s. That time goes straight into the drain of the well-distributed scenarios: with 50 threads, round-robin dropped from ~28 s to 16.8 s and stays above classic's ~12 s, which settles in ~1 s. In `by-type-status`, the outcome depends on the luck of the broker's assignor, which does not know the partitions' load: with a 1 s heartbeat and 10 threads skewed, it put 26,906 messages on one thread, and the drain took 145.5 s, worse than with 5 s.
 
-**3. Rebalance in the middle of the drain.** 10 threads, uniform distribution, and a second instance (10 more threads on each arm) started at t+25 s:
+**3. Rebalance in the middle of the drain.** 10 threads, uniform distribution, and a second instance (10 more threads on each scenario) started at t+25 s:
 
-| Protocol | Arm | Without the 2nd instance (s) | With the 2nd instance (s) | Messages 8080 / 8081 |
+| Protocol | Scenario | Without the 2nd instance (s) | With the 2nd instance (s) | Messages 8080 / 8081 |
 |---|---|---|---|---|
 | classic | `round-robin` | 53.6 | 54.2 | 50,000 / 50,000 |
 | classic | `by-type-status` | 88.7 | 71.9 | 57,699 / 42,301 |
@@ -127,9 +127,9 @@ The pattern of the previous battery repeats with the four arms. The assignment a
 | KIP-848, heartbeat 1 s | `kafka-default` | 64.0 | 56.2 | 65,746 / 34,254 |
 | KIP-848, heartbeat 1 s | `kafka-default-small-batch` | 59.1 | 54.9 | 65,629 / 34,371 |
 
-In classic, `round-robin` and `kafka-default-small-batch` **gained nothing**, like `balanced` in the previous battery, and `kafka-default` gained only 2 s. In `round-robin`, the new instance did exactly half of the messages, and the drain stayed the same (53.6 s → 54.2 s). `CooperativeStickyAssignor` leaves each old consumer with half of the partitions it had, and the ones it keeps were already drained: the whole backlog goes to the new instance, and total capacity does not change. `by-type-status` gained because the hot partitions spread over 20 threads (the busiest fell from 16,812 to 10,151 messages). In KIP-848, the new instance took 28 to 45% of the messages, and almost every arm gained a few seconds. The exception was `by-type-status` with a 1 s heartbeat, which got worse: the assignor put 17,117 messages on one thread.
+In classic, `round-robin` and `kafka-default-small-batch` **gained nothing**, like `balanced` in the previous battery, and `kafka-default` gained only 2 s. In `round-robin`, the new instance did exactly half of the messages, and the drain stayed the same (53.6 s → 54.2 s). `CooperativeStickyAssignor` leaves each old consumer with half of the partitions it had, and the ones it keeps were already drained: the whole backlog goes to the new instance, and total capacity does not change. `by-type-status` gained because the hot partitions spread over 20 threads (the busiest fell from 16,812 to 10,151 messages). In KIP-848, the new instance took 28 to 45% of the messages, and almost every scenario gained a few seconds. The exception was `by-type-status` with a 1 s heartbeat, which got worse: the assignor put 17,117 messages on one thread.
 
-Caveats: each scenario ran once, and between identical runs the drain varied up to ~10% in the previous battery. Classic settling sometimes takes 6 to 8 s in one of the groups, with no preference for an arm (here, `kafka-default` with 10 and 50 threads uniform and `by-type-status` with 50 threads skewed). The sticky distribution depends on the rate: the preload ran at 2,000 events/s, not at the continuous run's 100 events/s.
+Caveats: each configuration ran once, and between identical runs the drain varied up to ~10% in the previous battery. Classic settling sometimes takes 6 to 8 s in one of the groups, with no preference for a scenario (here, `kafka-default` with 10 and 50 threads uniform and `by-type-status` with 50 threads skewed). The sticky distribution depends on the rate: the preload ran at 2,000 events/s, not at the continuous run's 100 events/s.
 
 ## When round-robin does not fit
 
@@ -137,7 +137,7 @@ Round-robin won here because the events are independent: any thread can process 
 
 - **Kafka only guarantees order within a partition.** Two messages on the same partition are read in the order they were written. Across partitions there is no order at all.
 - **Without a key, the events of one entity are scattered.** In `round-robin`, `kafka-default` and `kafka-default-small-batch`, the events of one service order (`OPEN`, then `PROCESSING`, then `DONE`) land on different partitions and are processed by different threads at the same time. `DONE` can finish before `OPEN`. Smaller batches do not change that: they only shorten the bursts.
-- **When per-entity order matters, the key is the entity id.** With a high-cardinality key, all events of one order go to the same partition, in order, and the thousands of different orders spread over the 100 partitions. This is the `balanced` arm of the [previous battery](#previous-battery-drain-with-preload-balanced-x-by-type-status), which used 100 of 100 partitions and scaled with the threads. A partition's queue then becomes the sum of the orders that land on it, not a burst from the producer.
+- **When per-entity order matters, the key is the entity id.** With a high-cardinality key, all events of one order go to the same partition, in order, and the thousands of different orders spread over the 100 partitions. This is the `balanced` scenario of the [previous battery](#previous-battery-drain-with-preload-balanced-x-by-type-status), which used 100 of 100 partitions and scaled with the threads. A partition's queue then becomes the sum of the orders that land on it, not a burst from the producer.
 - **A low-cardinality key, such as `type:status`, does not solve it.** It gives order per category, which is rarely what you want: the same order changes key when it changes status. And it caps parallelism at the number of keys, as `by-type-status` shows.
 
 In short: round-robin for independent events, where only latency matters; a key with the entity id when per-entity order is a requirement.
@@ -155,10 +155,10 @@ In short: round-robin for independent events, where only latency matters; a key 
 ```text
 kafka-partitioning-lab/
 ├── buildSrc/         # Gradle convention plugin: toolchain, repositories and test suites
-├── event-contract/   # contract (package serviceorder.api): ServiceOrderEvent, topics and each arm's strategy
+├── event-contract/   # contract (package serviceorder.api): ServiceOrderEvent, topics and each scenario's strategy
 │                     #   src/test-commons: ServiceOrderEventProvider, shared by the other modules' tests
 ├── load-producer/    # CLI (load component): recreates the topics and publishes the continuous load to all of them, by rate and duration
-├── consumer/         # serviceorder components (one @KafkaListener per arm, started stopped; processors, metrics, latency)
+├── consumer/         # serviceorder components (one @KafkaListener per scenario, started stopped; processors, metrics, latency)
 │                     #   and experiment (POST /experiment/start, status, lag monitor); one uses the other only through api/
 ├── observability/    # Prometheus and Grafana
 ├── scripts/          # run-scenario.sh (one end-to-end run), Comparativo.java (table and GIF) and their tests
@@ -167,7 +167,7 @@ kafka-partitioning-lab/
 └── compose.yaml      # Kafka, Prometheus, Grafana
 ```
 
-In the consumer, `POST /experiment/start` starts the listeners and marks time zero. A monitor reads the offsets through the AdminClient every 500 ms and keeps each arm's lag and the largest lag a single partition reached. Each message's latency goes to a timer with a histogram (Prometheus) and to an HdrHistogram per arm, which gives the status percentiles.
+In the consumer, `POST /experiment/start` starts the listeners and marks time zero. A monitor reads the offsets through the AdminClient every 500 ms and keeps each scenario's lag and the largest lag a single partition reached. Each message's latency goes to a timer with a histogram (Prometheus) and to an HdrHistogram per scenario, which gives the status percentiles.
 
 ## How to run
 
@@ -184,9 +184,9 @@ MODE=drain scripts/run-scenario.sh 10 uniform              # drain with preload,
 MODE=drain scripts/run-scenario.sh 10 uniform 20           # the same, with a second instance started at t+20 s
 ```
 
-The script builds the jars, waits for the groups to be empty, recreates the topics, starts the consumer and calls start with `group=all`. Then it waits for the 400 partitions to have an owner and stay stable for 10 s, runs the producer and waits for the lag of every arm to clear, up to `DURATION` + 30 min. The list of arms lives in `scripts/scenario-functions.sh`. Finally, it collects the results and shuts the consumer down gracefully.
+The script builds the jars, waits for the groups to be empty, recreates the topics, starts the consumer and calls start with `group=all`. Then it waits for the 400 partitions to have an owner and stay stable for 10 s, runs the producer and waits for the lag of every scenario to clear, up to `DURATION` + 30 min. The list of scenarios lives in `scripts/scenario-functions.sh`. Finally, it collects the results and shuts the consumer down gracefully.
 
-With `MODE=drain`, the script recreates the topics and publishes the preload with the consumer stopped, starts the consumer, calls start with `group=all` and waits for every arm to reach `DRAINED`, up to 30 min. The optional third argument starts a second consumer instance on port 8081 that many seconds after start, to measure the rebalance; both are shut down gracefully. The drain writes only `producer.txt`, `status.json` and `threads.txt`, the latter with the threads of both instances. For KIP-848 with Kafka's default heartbeat, recreate the broker with `KIP848_HEARTBEAT_MS=5000 docker compose up -d kafka` and go back with `docker compose up -d kafka`.
+With `MODE=drain`, the script recreates the topics and publishes the preload with the consumer stopped, starts the consumer, calls start with `group=all` and waits for every scenario to reach `DRAINED`, up to 30 min. The optional third argument starts a second consumer instance on port 8081 that many seconds after start, to measure the rebalance; both are shut down gracefully. The drain writes only `producer.txt`, `status.json` and `threads.txt`, the latter with the threads of both instances. For KIP-848 with Kafka's default heartbeat, recreate the broker with `KIP848_HEARTBEAT_MS=5000 docker compose up -d kafka` and go back with `docker compose up -d kafka`.
 
 Script variables:
 - `RATE` (default 100): events per second on each topic.
@@ -199,11 +199,11 @@ Script variables:
 
 Files of each run, in `docs/results/<battery>/<threads>-<distribution>/`:
 - `producer.txt`: members in the groups before the run, time until the assignment settled, partition occupancy of each topic, the instant production ended and, if any, `TIMEOUT`.
-- `lag.csv`: every 5 s, `segundos,braco,totalLag,maxPartitionLag` (seconds, arm, total lag, max partition lag), counted from the start of production.
-- `tailSeconds.txt`: `arm seconds` between the end of production and the lag clearing. An arm that did not clear within the limit is left out.
+- `lag.csv`: every 5 s, `segundos,braco,totalLag,maxPartitionLag` (seconds, scenario, total lag, max partition lag), counted from the start of production.
+- `tailSeconds.txt`: `scenario seconds` between the end of production and the lag clearing. A scenario that did not clear within the limit is left out.
 - `status.json`: the `GET /experiment/status` response at the end of the run.
 - `threads.txt`: messages processed per consumer thread, in the format `instance thread total`.
-- `comparativo.md` and `comparativo.gif`: generated by `Comparativo.java`. In the comparison, an arm without events shows "—" in the percentiles, and an arm that hit the limit shows "> limite" (over the limit).
+- `comparativo.md` and `comparativo.gif`: generated by `Comparativo.java`. In the comparison, a scenario without events shows "—" in the percentiles, and a scenario that hit the limit shows "> limite" (over the limit).
 
 You can also run the parts by hand:
 
@@ -211,7 +211,7 @@ You can also run the parts by hand:
 # 1. Consumer (the listeners start stopped)
 CONCURRENCY=100 PROCESSING_COST=500ms ./gradlew :consumer:bootRun
 
-# 2. Start every arm and follow along
+# 2. Start every scenario and follow along
 curl -X POST "localhost:8080/experiment/start?group=all"
 curl -s localhost:8080/experiment/status
 
@@ -221,13 +221,13 @@ curl -s localhost:8080/experiment/status
 
 `group` accepts `round-robin`, `by-type-status`, `kafka-default`, `kafka-default-small-batch` or `all` (default). With any other value, the response is `400` with an `application/problem+json` body (RFC 9457) whose `detail` lists the accepted values, and no listener is started.
 
-`/experiment/status` returns, per arm: `group`, `topic`, `groupProtocol`, `state`, `startedAt`, `drainSeconds`, `assignmentSettledSeconds`, `stableDrainSeconds`, `totalLag`, `totalEvents`, `emptyPartitions`, `maxPartitionLag` and `processed`, plus the fields of this battery:
-- `latencyP50Ms`, `latencyP95Ms`, `latencyP99Ms` and `latencyMaxMs`: from the Kafka record timestamp to the end of processing, over all messages since the arm started, with a relative error of up to 1%. They are `null` before the first processed message.
+`/experiment/status` returns, per scenario: `group`, `topic`, `groupProtocol`, `state`, `startedAt`, `drainSeconds`, `assignmentSettledSeconds`, `stableDrainSeconds`, `totalLag`, `totalEvents`, `emptyPartitions`, `maxPartitionLag` and `processed`, plus the fields of this battery:
+- `latencyP50Ms`, `latencyP95Ms`, `latencyP99Ms` and `latencyMaxMs`: from the Kafka record timestamp to the end of processing, over all messages since the scenario started, with a relative error of up to 1%. They are `null` before the first processed message.
 - `maxPartitionLagPeak`: the largest `maxPartitionLag` seen since start, that is, the longest queue a single partition reached.
 
 With continuous production, the lag can reach zero in the middle of the run; then `state` becomes `DRAINED` and `drainSeconds` is filled early. In this battery, the script marks the end of the run, not these fields.
 
-Follow along on the dashboard at http://localhost:3000/d/partitioning-experiment: total and per-partition lag, throughput per arm and per thread, messages processed per partition and P50/P95/P99 latency per arm.
+Follow along on the dashboard at http://localhost:3000/d/partitioning-experiment: total and per-partition lag, throughput per scenario and per thread, messages processed per partition and P50/P95/P99 latency per scenario.
 
 Producer parameters: `--rate` (default 100, events per second on each topic), `--duration` (default `10m`; `0s` only recreates the topics), `--distribution=uniform|skewed`, `--target=all|round-robin|by-type-status|kafka-default|kafka-default-small-batch` (default `all`), `--reset-topics` (default `true`) and `--seed` (default 42). The `skewed` distribution draws 60% `OPEN`, 20% `PROCESSING` and 5% for each of the other statuses. The type is always uniform. At the end, the log shows, per topic, the events published, the partition occupancy and the largest send delay relative to the schedule.
 
@@ -253,7 +253,7 @@ docker compose exec kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-se
 ./gradlew check           # every suite of every module
 ./gradlew test            # unit tests only (src/test): no Spring, no Docker
 ./gradlew testIntegration # integration (src/test-integration): endpoints with @WebMvcTest, no Kafka, no Docker
-./gradlew testComponent   # component (src/test-component): the four arms end to end with Kafka in Testcontainers, under both protocols
+./gradlew testComponent   # component (src/test-component): the four scenarios end to end with Kafka in Testcontainers, under both protocols
 
 bash scripts/scenario-functions-test.sh   # run-scenario.sh functions
 bash scripts/comparativo-test.sh          # Comparativo.java over the example folder in scripts/testdata
@@ -263,13 +263,13 @@ The component tests need Docker. Without Docker they are skipped, and `check` pa
 
 ## Previous battery: drain with preload (`balanced` x `by-type-status`)
 
-Before continuous production, the experiment compared two arms in a drain: the producer published 100 thousand events with the consumer stopped, and start measured how long each group took to clear the lag. The `balanced` arm used the order id as the key (high cardinality, 100 of 100 partitions). It left the experiment, and the commands of this battery (`--events` and `group=both`) no longer exist; the script's current drain mode ([drain with preload](#result-drain-with-preload)) reruns the same scenarios with the four arms. The results and the evidence remain in `docs/results/` and `docs/evidence/`, and the text below is the record of that battery.
+Before continuous production, the experiment compared two scenarios in a drain: the producer published 100 thousand events with the consumer stopped, and start measured how long each group took to clear the lag. The `balanced` scenario used the order id as the key (high cardinality, 100 of 100 partitions). It left the experiment, and the commands of this battery (`--events` and `group=both`) no longer exist; the script's current drain mode ([drain with preload](#result-drain-with-preload)) reruns the same scenarios with the four scenarios. The results and the evidence remain in `docs/results/` and `docs/evidence/`, and the text below is the record of that battery.
 
-The handler paid 5 ms per message (`PROCESSING_COST=5ms`), with `max.poll.records=100` and `BATCH` ack on both arms.
+The handler paid 5 ms per message (`PROCESSING_COST=5ms`), with `max.poll.records=100` and `BATCH` ack on both scenarios.
 
 ### Scenarios
 
-Each scenario ran once, on the same machine, with both arms at the same time in the same JVM, 100 thousand events and 5 ms per message. Between two identical runs, the drain varied up to ~10% (99.7 s and 88.4 s for `by-type-status`, classic protocol, 10 threads, uniform). The numbers are meant for comparing arms and protocols, not as an absolute benchmark.
+Each configuration ran once, on the same machine, with both scenarios at the same time in the same JVM, 100 thousand events and 5 ms per message. Between two identical runs, the drain varied up to ~10% (99.7 s and 88.4 s for `by-type-status`, classic protocol, 10 threads, uniform). The numbers are meant for comparing scenarios and protocols, not as an absolute benchmark.
 
 The "settle" column goes from start to the last change of partition assignment on this instance. It is recorded by a rebalance listener and shows up as `assignmentSettledSeconds` in `/experiment/status`.
 
@@ -312,7 +312,7 @@ curl -X POST "localhost:8081/experiment/start?group=both"
 
 Prometheus already scrapes port 8081. The drain time is the one measured by instance 8080, which marked time zero. Result with 10 threads, uniform distribution and the second instance (10 more threads) started at t+26–27 s:
 
-| Protocol | Arm | Without the 2nd instance (s) | With the 2nd instance (s) | Messages 8080 / 8081 |
+| Protocol | Scenario | Without the 2nd instance (s) | With the 2nd instance (s) | Messages 8080 / 8081 |
 |---|---|---|---|---|
 | classic | `balanced` | 53.7 | 55.2 | 54,000 / 46,000 |
 | classic | `by-type-status` | 88.4 | 71.2 | 60,632 / 39,368 |
@@ -323,7 +323,7 @@ Prometheus already scrapes port 8081. The drain time is the one measured by inst
 
 In classic, `balanced` **gained nothing**. According to Prometheus, instance 8080 stopped processing right after the rebalance, with exactly 54,000 messages, and 8081 alone did the remaining 46,000. The reason is in the log. `CooperativeStickyAssignor` left each 8080 consumer with half the partitions it already had (for example, consumer 1 kept 0, 10, 20, 30 and 40) and handed the other half to the new instance. But the assignor does not look at lag: a consumer drains its partitions more or less one at a time, and the ones it kept were already empty. The whole backlog went to the new instance, and total capacity did not change. `by-type-status` gained because the hot partitions spread over 20 threads (the busiest thread fell from 16,794 to 10,151 messages).
 
-In KIP-848, the second instance got less work (~30% of the messages), and both arms gained a little under both heartbeat configurations. Even so, with 20 threads `balanced` only matched classic with 10 (54.5 s against 53.7 s).
+In KIP-848, the second instance got less work (~30% of the messages), and both scenarios gained a little under both heartbeat configurations. Even so, with 20 threads `balanced` only matched classic with 10 (54.5 s against 53.7 s).
 
 ### Validation in the lab
 
@@ -337,7 +337,7 @@ The batteries above were measured when the experiment still lived in order-servi
 | 50 threads, skewed | 12.3 / 70.0 | 12.0 / 69.7 | 13,177 / 13,177 |
 | 10 threads, uniform, rebalance | 55.2 / 71.2 | 54.5 / 71.0 | 10,151 / 10,151 |
 
-The load per thread is practically the same, and the drains are within 1 s of each other, with one exception: 50 threads, uniform. There, the group settle time switched arms. In order-service, `by-type-status` took 8.5 s to settle and `balanced` 0.8 s. In the lab it was the opposite: 7.2 s for `balanced` and 0.9 s for `by-type-status`. Discounting the settle time, both drains stay at the same level. In the classic protocol, every now and then one of the groups takes 6 to 8 s to settle, with no preference for either arm; keep that in mind when comparing isolated runs.
+The load per thread is practically the same, and the drains are within 1 s of each other, with one exception: 50 threads, uniform. There, the group settle time switched scenarios. In order-service, `by-type-status` took 8.5 s to settle and `balanced` 0.8 s. In the lab it was the opposite: 7.2 s for `balanced` and 0.9 s for `by-type-status`. Discounting the settle time, both drains stay at the same level. In the classic protocol, every now and then one of the groups takes 6 to 8 s to settle, with no preference for either scenario; keep that in mind when comparing isolated runs.
 
 The rebalance repeated the pattern: instance 8080 stopped at 49,940 messages right after the second instance joined (t+24 s), and the `balanced` drain did not improve.
 
@@ -346,7 +346,7 @@ The rebalance repeated the pattern: instance 8080 stopped at 49,940 messages rig
 1. **A low-cardinality key wastes partitions, and threads do not fix the waste.** Type+status yields 30 keys, which occupy 29 of the 100 partitions. With 50 threads, half get no message at all. In the classic protocol, the `by-type-status` drain was 1.6 to 1.9 times `balanced`'s with 10 threads, and 3.5 to 5.7 times with 50 threads (43.6 s and 70.0 s against 12.3 s).
 2. **The floor is the fullest partition.** A partition is served by a single thread. At 5 ms per message, the partition with two keys (6,731 messages) holds the uniform drain at ~34 s, and the fullest `type:OPEN` key (12,133 messages) holds the skewed one at ~61 s, with any number of threads. With a real distribution, which is skewed, the low-cardinality key becomes a hot partition.
 3. **With a high-cardinality key, parallelism scales.** `balanced` dropped from 53 s to 12 s when going from 10 to 50 threads, close to the theoretical floor.
-4. **No assignor looks at lag or load.** In the classic rebalance, the assignor kept the already drained partitions on the old instance and passed the whole backlog to the new one: the balanced arm did not speed up. The broker's assignor, in KIP-848, also distributes partitions without knowing which ones are hot.
+4. **No assignor looks at lag or load.** In the classic rebalance, the assignor kept the already drained partitions on the old instance and passed the whole backlog to the new one: the balanced scenario did not speed up. The broker's assignor, in KIP-848, also distributes partitions without knowing which ones are hot.
 5. **KIP-848 was slower than classic in this experiment, and the broker heartbeat is the lever.** In the new protocol, the assignment advances with each heartbeat. With the 5 s default, the group took ~10 s to form. With 1 s, it took ~4–7 s, and the `balanced` drain with 50 threads fell from 27.1 s to 16.0 s. It still trailed classic's 12.3 s, which settles in under 1 s. The gains of the new protocol (rebalance without a global barrier, less impact on large groups that change often) do not show up in a small group that forms once for a short drain. A shorter heartbeat also means more requests to the group coordinator, so lowering it is a cost decision, not a default to copy without thinking.
 6. **In practice:** use a high-cardinality key (such as the entity id) when you only need per-entity order, which is the case for service orders. A key per category (type, status) is only justified if per-category order is a requirement, and it sets a parallelism ceiling equal to the number of categories. The type+status key also does not guarantee order per service order, because the same order changes key when it changes status.
 

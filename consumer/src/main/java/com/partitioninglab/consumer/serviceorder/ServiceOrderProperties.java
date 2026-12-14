@@ -8,7 +8,7 @@ import java.time.Duration;
 import java.util.Map;
 
 /**
- * @param concurrency    threads de consumer por braço (a anotação do listener lê a mesma propriedade)
+ * @param concurrency    threads de consumer por cenário (a anotação do listener lê a mesma propriedade)
  * @param processingCost custo simulado de cada mensagem, igual para todos os status
  * @param groupProtocol  {@code classic} ou {@code consumer} (KIP-848)
  */

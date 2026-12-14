@@ -11,7 +11,7 @@ import java.util.List;
 /**
  * Processa um evento: aplica o custo simulado e despacha para o processor do status.
  * O custo vale para todo evento, inclusive os status sem processor (PROCESSING, PAUSED, READY_RUN),
- * para nenhum braço ganhar mensagens "de graça".
+ * para nenhum cenário ganhar mensagens "de graça".
  */
 @Service
 class ServiceOrderService {

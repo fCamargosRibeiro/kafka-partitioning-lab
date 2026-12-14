@@ -19,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class DashboardThreadFilterTest {
 
-    // R12: o filtro por thread de um braço não pode pegar as threads de outro; "kafka-default-.*" pegava as do
+    // R12: o filtro por thread de um cenário não pode pegar as threads de outro; "kafka-default-.*" pegava as do
     // kafka-default-small-batch. O Prometheus ancora o =~ nas duas pontas, como o String.matches
     @Test
     void givenPerThreadPanels_whenMatchingListenerThreadNames_thenEachFilterMatchesExactlyOneArm() throws Exception {

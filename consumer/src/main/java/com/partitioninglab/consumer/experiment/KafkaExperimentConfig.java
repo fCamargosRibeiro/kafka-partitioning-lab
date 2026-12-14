@@ -17,7 +17,7 @@ import java.util.Arrays;
 @EnableScheduling
 class KafkaExperimentConfig {
 
-    // Mesmo número de partições e mesma configuração em todos os tópicos; um braço novo entra sem mexer aqui
+    // Mesmo número de partições e mesma configuração em todos os tópicos; um cenário novo entra sem mexer aqui
     @Bean
     public KafkaAdmin.NewTopics experimentTopics() {
         return new KafkaAdmin.NewTopics(Arrays.stream(ExperimentTopic.values())

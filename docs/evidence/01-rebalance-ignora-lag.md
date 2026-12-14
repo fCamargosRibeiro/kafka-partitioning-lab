@@ -5,7 +5,7 @@ Dados: `results/classic/10-uniform-rebalance/` e `logs/classic/10-uniform-rebala
 
 ## A instância antiga para de processar
 
-Mensagens processadas no braço `balanced`, por instância, consultadas no Prometheus (`experiment_events_processed_total`), com t0 = 00:37:22:
+Mensagens processadas no cenário `balanced`, por instância, consultadas no Prometheus (`experiment_events_processed_total`), com t0 = 00:37:22:
 
 | Instante | 8080 | 8081 |
 |---|---|---|
